@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1a17">
+  <meta name="description" content="Eraser Shove — a fast school-desk party game. Pick your Ink, dash into rivals, survive the shrinking desk, and be the last eraser standing.">
+  <title>Eraser Shove — Final Bell</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ccff00'/%3E%3Cellipse cx='24' cy='29' rx='6' ry='9' fill='%230b0d0c'/%3E%3Cellipse cx='41' cy='29' rx='6' ry='9' fill='%230b0d0c'/%3E%3Crect x='8' y='46' width='48' height='10' rx='5' fill='%230b0d0c'/%3E%3C/svg%3E">
+  <link rel="preload" href="assets/fonts/bowlby-one-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" id="brandLink" aria-label="Eraser Shove home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+      <span class="brand-copy">
+        <span class="brand-kicker">Final Bell presents</span>
+        <span class="brand-title">Eraser Shove</span>
+      </span>
+    </a>
+    <noscript>
+      <p>Eraser Shove requires JavaScript to run. Please enable JavaScript in your browser and refresh the page.</p>
+    </noscript>
+    <div class="topbar-actions">
+      <button id="howBtn" class="btn-quiet" type="button">How to play</button>
+      <button id="soundBtn" class="icon-btn" type="button" aria-label="Mute sound" title="Mute sound">
+        <svg class="icon-on" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.4l4.6 3.8V5.7L7.4 9.5H4Z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.2 6a8.7 8.7 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <svg class="icon-off" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9.5v5h3.4l4.6 3.8V5.7L7.4 9.5H4Z" fill="currentColor"/><path d="m16 9 5 6m0-6-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============================= LOBBY ============================= -->
+  <main id="lobby" class="lobby screen">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span> Final Bell · Stage 1 · The Qualifier</p>
+        <h1 class="hero-title">
+          <span class="title-row">Eraser</span>
+          <span class="title-row"><span class="hl">Shove</span><span class="title-dot">.</span></span>
+        </h1>
+        <p class="tagline">Six Inks. One desk. Last eraser standing.</p>
+        <p class="lede">Pick your Ink, dash across the desk, and bump five rivals over the edge. The desk shrinks. Your dash recharges. Nobody is coming to save your stationery.</p>
+        <div class="hero-actions">
+          <button id="playBtn" class="btn-primary btn-xl" type="button">
+            <span>Start match as <b id="chosenName">Lime</b></span>
+            <span class="btn-icon" aria-hidden="true">→</span>
+          </button>
+          <span class="hero-note">Solo vs 5 Ink bots<br>One match ≈ 1:30–2:00</span>
+        </div>
+        <div class="control-strip">
+          <span class="ctrl desktop-only">
+            <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+            <span class="ctrl-or">or</span>
+            <span class="keys"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
+            <span class="ctrl-text">move</span>
+          </span>
+          <span class="ctrl desktop-only"><kbd class="kbd-wide">SPACE</kbd> <span class="ctrl-text">dash</span></span>
+          <span class="ctrl touch-only"><span class="ctrl-text">Left thumb moves · DASH shoves</span></span>
+        </div>
+      </div>
+
+      <aside class="coach-card" aria-label="Coach Ink character turnaround">
+        <span class="coach-sticker" aria-hidden="true">Meet Coach Ink</span>
+        <video class="coach-video" autoplay muted loop playsinline preload="metadata" poster="assets/video/ink-turnaround-poster.jpg" aria-label="Ink mascot turnaround: front, three-quarter, side and back views">
+          <source src="assets/video/ink-turnaround.mp4" type="video/mp4">
+        </video>
+        <div class="coach-caption">
+          <span class="coach-badge">Coach Ink</span>
+          <span class="coach-text">Four angles. Zero advice. He’s just here for morale.</span>
+        </div>
+      </aside>
+    </section>
+
+    <section class="picker" aria-labelledby="pickerTitle">
+      <div class="section-head">
+        <h2 id="pickerTitle">Pick your Ink</h2>
+        <p>Cosmetic only — everybody shoves equally hard.</p>
+      </div>
+      <div id="characterGrid" class="character-grid" role="radiogroup" aria-labelledby="pickerTitle"></div>
+    </section>
+  </main>
+
+  <!-- ============================= GAME ============================= -->
+  <main id="gameScreen" class="game hidden" aria-label="Eraser Shove match">
+    <section class="hud" aria-label="Match status">
+      <div class="hud-top">
+        <div class="hud-pill"><span class="pill-label">Time</span><span id="timeValue">0:00</span></div>
+        <div id="shrinkBox" class="shrink-status">
+          <div class="shrink-row"><span id="shrinkLabel" class="shrink-label">Desk holds</span><span id="shrinkValue" class="shrink-value">9s</span></div>
+          <div class="shrink-track"><div id="shrinkFill" class="shrink-fill"></div></div>
+        </div>
+        <div class="hud-pill"><span class="pill-label">Alive</span><span id="aliveValue">6</span></div>
+      </div>
+      <div id="roster" class="roster" aria-label="Students in this match"></div>
+      <div id="powerStrip" class="power-strip" aria-label="Your power-ups" hidden>
+        <div class="power-slot is-buff" id="powerBuff" hidden>
+          <span class="power-icon" id="powerBuffIcon" aria-hidden="true"></span>
+          <span class="power-text">
+            <span class="power-name" id="powerBuffName"></span>
+            <span class="power-time" id="powerBuffTime"></span>
+          </span>
+          <span class="power-meter" aria-hidden="true"><i id="powerBuffFill"></i></span>
+        </div>
+        <div class="power-slot is-turbo" id="powerTurbo" hidden>
+          <span class="power-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M13.4 2 5 13.4h5.1L9.4 22 19 10.2h-5.4L13.4 2Z" fill="currentColor"/></svg>
+          </span>
+          <span class="power-text">
+            <span class="power-name">Turbo Tip</span>
+            <span class="power-sub">Next dash boosted</span>
+          </span>
+        </div>
+        <div class="power-slot is-tape" id="powerTape" hidden>
+          <span class="power-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 14.5A5.5 5.5 0 0 1 9 9h9a2.5 2.5 0 0 1 2.5 2.5v4.2H8.5a5 5 0 0 1-5-5Z"/><circle cx="9" cy="14" r="2.1" fill="currentColor" stroke="none"/><path d="M13.5 20.8h6.5"/></svg>
+          </span>
+          <span class="power-text">
+            <span class="power-name">Correction Tape</span>
+            <span class="power-sub">Saves 1 fall</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section id="stageWrap" class="stage-wrap">
+      <div id="stage" class="stage">
+        <canvas id="gameCanvas" width="1000" height="640" role="img" aria-label="School desk arena. Move your Ink, dash into rivals, and stay on the desk."></canvas>
+        <div id="countdown" class="countdown hidden" aria-live="assertive"></div>
+        <div id="killFeed" class="kill-feed" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <footer class="game-footer">
+      <span>Dash into rivals to shove harder. Don’t get caught outside the dashed line.</span>
+      <span class="footer-keys desktop-only"><kbd>WASD</kbd> / <kbd>Arrows</kbd> move <kbd class="kbd-wide">Space</kbd> dash</span>
+    </footer>
+
+    <div id="touchControls" class="touch-controls">
+      <div id="joystick" class="joystick" role="group" aria-label="Movement joystick">
+        <div class="joystick-ring" aria-hidden="true"></div>
+        <div id="joystickKnob" class="joystick-knob" aria-hidden="true"></div>
+        <span class="joystick-label" aria-hidden="true">Move</span>
+      </div>
+      <button id="dashBtn" class="dash-btn" type="button" aria-label="Dash"><span class="dash-inner">Dash</span><span class="dash-pips" id="dashPips" aria-hidden="true"><i></i><i></i></span></button>
+    </div>
+  </main>
+
+  <!-- ============================= RESULT ============================= -->
+  <div id="resultOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <div class="result-card" role="document">
+      <div id="confetti" class="confetti" aria-hidden="true"></div>
+      <div class="result-top">
+        <div id="championBadge" class="champion-badge">
+          <div class="champion-burst" aria-hidden="true"></div>
+          <img id="championImg" src="assets/characters/lime.png" alt="">
+        </div>
+        <div class="result-copy">
+          <p id="resultKicker" class="result-kicker">Last eraser on the desk</p>
+          <h2 id="resultTitle">Lime wins!</h2>
+          <p id="resultSub" class="result-sub">You kept your eraser on the desk.</p>
+          <div class="result-stats">
+            <div class="stat"><span>KOs</span><strong id="statKos">0</strong></div>
+            <div class="stat"><span>Survived</span><strong id="statTime">0:00</strong></div>
+            <div class="stat"><span>Placement</span><strong id="statPlace">1st</strong></div>
+          </div>
+          <div class="result-actions">
+            <button id="rematchBtn" class="btn-primary" type="button"><span>Rematch</span><span class="btn-icon" aria-hidden="true">↻</span></button>
+            <button id="changeBtn" class="btn-secondary" type="button">Change Ink</button>
+          </div>
+        </div>
+      </div>
+      <div class="placement-wrap">
+        <h3>Final standings</h3>
+        <ol id="placementList" class="placement-list"></ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================= HOW TO PLAY ============================= -->
+  <div id="howModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="howTitle">
+    <div class="modal-card" role="document">
+      <button id="howClose" class="modal-x" type="button" aria-label="Close how to play">×</button>
+      <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span> Coach Ink’s guide</p>
+      <h2 id="howTitle">Three rules. No detentions.</h2>
+      <div class="how-grid">
+        <article class="how-step">
+          <span class="step-num">1</span>
+          <h3>Move &amp; dash</h3>
+          <p>Use <strong>WASD</strong> or the <strong>arrow keys</strong> to skate your eraser around the desk. Hit <strong>Space</strong> to dash in the direction you’re moving.</p>
+        </article>
+        <article class="how-step">
+          <span class="step-num">2</span>
+          <h3>Shove rivals</h3>
+          <p>A dashing eraser hits much harder than a gliding one. Slam into another Ink, knock it past the edge, and it’s erased. If you dash off the edge yourself… awkward.</p>
+        </article>
+        <article class="how-step">
+          <span class="step-num">3</span>
+          <h3>Beat the shrink</h3>
+          <p>Every few seconds the desk shrinks inside the <strong>dashed line</strong>. Be inside the new edge before it closes, or you’ll slide right off. Last eraser standing wins.</p>
+        </article>
+      </div>
+      <p class="how-tip"><strong>Grab stationery!</strong> Ringed pickups land with a marker and trigger automatically when you roll over them: Turbo Tip, Spare Spring, Big Rubber, Glue Stick and (after the first shrink) Correction Tape. Rivals go for them too.</p>
+      <div class="how-foot">
+        <span>On a phone? Left thumb moves, the big <strong>DASH</strong> button shoves. Keyboard hints are for the desk jockeys.</span>
+        <button id="howOk" class="btn-primary" type="button">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "eraser-shove",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Eraser Shove — Final Bell: solo vs bots plus server-authoritative online desks.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/node/sim.test.js tests/node/room.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

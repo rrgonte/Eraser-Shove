@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0c1a17">
   <meta name="description" content="Eraser Shove — a fast school-desk party game. Pick your Ink, dash into rivals, survive the shrinking desk, grab power-ups and be the last eraser standing. Play solo vs bots or join an online Desk with up to six players.">
-  <title>Eraser Shove — Final Bell</title>
+  <title>Eraser Shove</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ccff00'/%3E%3Cellipse cx='24' cy='29' rx='6' ry='9' fill='%230b0d0c'/%3E%3Cellipse cx='41' cy='29' rx='6' ry='9' fill='%230b0d0c'/%3E%3Crect x='8' y='46' width='48' height='10' rx='5' fill='%230b0d0c'/%3E%3C/svg%3E">
   <link rel="preload" href="assets/fonts/bowlby-one-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -16,7 +16,6 @@
     <a class="brand" href="#" id="brandLink" aria-label="Eraser Shove home">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
       <span class="brand-copy">
-        <span class="brand-kicker">Final Bell presents</span>
         <span class="brand-title">Eraser Shove</span>
       </span>
     </a>
@@ -32,92 +31,152 @@
     </div>
   </header>
 
-  <!-- ============================= LOBBY ============================= -->
-  <main id="lobby" class="lobby screen">
-    <!-- Additive decorative layer only: two subtle white words above the existing
-         background layers and behind every piece of lobby content. Lobby/menu only. -->
-    <div class="lobby-words" aria-hidden="true">
-      <span class="lobby-word lobby-word-a">AnuragR3k</span>
-      <span class="lobby-word lobby-word-b">RRGZO</span>
-    </div>
+  <!-- ============================= MAIN MENU + CREDITS (scroll-snap pages) ============================= -->
+  <div id="menuScroll" class="menu-scroll">
+    <main id="lobby" class="lobby screen" aria-label="Main menu">
+      <!-- Additive decorative layer only: two subtle white words above the existing
+           background layers and behind every piece of lobby content. Lobby/menu only. -->
+      <div class="lobby-words" aria-hidden="true">
+        <span class="lobby-word lobby-word-a">AnuragR3k</span>
+        <span class="lobby-word lobby-word-b">RRGZO</span>
+      </div>
 
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span> Final Bell · Stage 1 · The Qualifier</p>
-        <h1 class="hero-title">
-          <span class="title-row">Eraser</span>
-          <span class="title-row"><span class="hl">Shove</span><span class="title-dot">.</span></span>
-        </h1>
-        <p class="tagline">Six Inks. One desk. Last eraser standing.</p>
-        <p class="lede">Pick your Ink, dash across the desk, and bump five rivals over the edge. The desk shrinks. Your dash recharges. Nobody is coming to save your stationery.</p>
-        <div class="hero-actions">
-          <button id="playBtn" class="btn-primary btn-xl" type="button">
-            <span>Start match as <b id="chosenName">Lime</b></span>
-            <span class="btn-icon" aria-hidden="true">→</span>
-          </button>
-          <span class="hero-note">Solo vs 5 Ink bots<br>One match ≈ 1:30–2:00</span>
+      <div class="lobby-inner">
+        <section class="hero">
+          <div class="hero-copy">
+            <a class="site-url" href="https://eraser-shove.onrender.com" target="_blank" rel="noopener">
+              <span class="live-dot" aria-hidden="true"></span>
+              eraser-shove.onrender.com
+              <span class="url-arrow" aria-hidden="true">↗</span>
+            </a>
+            <h1 class="hero-title">
+              <span class="title-row">Eraser</span>
+              <span class="title-row"><span class="hl">Shove</span><span class="title-dot">.</span></span>
+            </h1>
+            <p class="tagline">Six Inks. One desk. Last eraser standing.</p>
+            <p class="lede">Pick your Ink, dash across the desk, and bump five rivals over the edge. The desk shrinks. Your dash recharges. Nobody is coming to save your stationery.</p>
+            <div class="control-strip">
+              <span class="ctrl desktop-only">
+                <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
+                <span class="ctrl-or">or</span>
+                <span class="keys"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
+                <span class="ctrl-text">move</span>
+              </span>
+              <span class="ctrl desktop-only"><kbd class="kbd-wide">SPACE</kbd> <span class="ctrl-text">dash</span></span>
+              <span class="ctrl touch-only"><span class="ctrl-text">Left thumb moves · DASH shoves</span></span>
+            </div>
+
+            <div class="match-stats" id="matchStats" aria-label="Total matches played">
+              <p class="stats-label">Total matches played</p>
+              <p class="stats-total"><span id="statTotal">0</span> <small>all-time</small></p>
+              <div class="stats-split">
+                <div class="stat-chip" style="--sc:#ccff00">
+                  <span class="sc-label">Solo vs 5 bots</span>
+                  <span class="sc-value" id="statSolo">0</span>
+                </div>
+                <div class="stat-chip" style="--sc:#19e3ff">
+                  <span class="sc-label">Play with friends</span>
+                  <span class="sc-value" id="statFriends">0</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <section class="picker" aria-labelledby="pickerTitle">
+              <div class="section-head">
+                <h2 id="pickerTitle">Pick your Ink</h2>
+                <p>Cosmetic only — everybody shoves equally hard.</p>
+              </div>
+              <div id="characterGrid" class="character-grid" role="radiogroup" aria-labelledby="pickerTitle"></div>
+            </section>
+
+            <div class="start-wrap">
+              <button id="playBtn" class="btn-primary btn-xl btn-start" type="button">
+                <span>Start match as <b id="chosenName">Lime</b></span>
+                <span class="btn-icon" aria-hidden="true">→</span>
+              </button>
+              <p class="hero-note">Solo vs 5 Ink bots &nbsp;·&nbsp; One match ≈ 1:30–2:00</p>
+            </div>
+
+            <section id="deskSection" class="friends-card" aria-labelledby="deskSectionTitle">
+              <div class="friends-head">
+                <h2 id="deskSectionTitle">Play with Friends</h2>
+                <span class="friends-badge">Up to 6 players</span>
+              </div>
+              <p class="friends-copy">Share one desk — one unique Ink each. Empty seats become bots when the host starts.</p>
+              <div class="friends-actions">
+                <button id="createDeskBtn" class="btn-desk btn-desk-primary" type="button">Create Room <span aria-hidden="true">+</span></button>
+                <span class="desk-or" aria-hidden="true">or</span>
+                <form id="joinDeskForm" class="join-desk" novalidate>
+                  <label class="sr-only" for="deskCodeInput">Room code</label>
+                  <input id="deskCodeInput" class="desk-code-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="4" placeholder="CODE" />
+                  <button id="joinDeskBtn" class="btn-desk" type="submit">Join Room</button>
+                </form>
+              </div>
+              <p class="code-hint">Room codes are <b>4 characters</b> — letters and numbers, no <b>0, O, 1 or I</b>.</p>
+              <p id="deskMainMsg" class="desk-msg" role="alert" hidden></p>
+            </section>
+          </div>
+        </section>
+
+        <button id="creditsJumpBtn" class="scroll-hint" type="button">
+          <span class="arrow" aria-hidden="true">↓</span>
+          Scroll down — Creators &amp; Feedback
+        </button>
+      </div>
+    </main>
+
+    <section id="creditsPage" class="credits-page" aria-labelledby="creditsTitle">
+      <h2 id="creditsTitle" class="sr-only">Creators and feedback</h2>
+      <div class="credits-half credits-left">
+        <p class="feedback-eyebrow">Feedback</p>
+        <a class="fb-btn" href="https://www.rrr.com" target="_blank" rel="noopener">
+          <span>Add your ideas in game</span>
+          <span class="fb-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="fb-btn alt" href="https://www.sss.com" target="_blank" rel="noopener">
+          <span>Report Bug</span>
+          <span class="fb-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="fb-btn" href="https://www.ggg.com" target="_blank" rel="noopener">
+          <span>Review / Feedback</span>
+          <span class="fb-arrow" aria-hidden="true">↗</span>
+        </a>
+      </div>
+      <div class="credits-half credits-right">
+        <div class="credit-block">
+          <p class="credit-role">Created by</p>
+          <p class="credit-name">RRGZO</p>
+          <a class="credit-link" href="https://www.instagram.com/rrgzo" target="_blank" rel="noopener">
+            @rrgzo <span class="ext" aria-hidden="true">↗</span>
+          </a>
         </div>
-        <div class="control-strip">
-          <span class="ctrl desktop-only">
-            <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>
-            <span class="ctrl-or">or</span>
-            <span class="keys"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
-            <span class="ctrl-text">move</span>
-          </span>
-          <span class="ctrl desktop-only"><kbd class="kbd-wide">SPACE</kbd> <span class="ctrl-text">dash</span></span>
-          <span class="ctrl touch-only"><span class="ctrl-text">Left thumb moves · DASH shoves</span></span>
+        <div class="thanks-gap" aria-hidden="true">
+          <span class="thanks-line"></span>
+        </div>
+        <p class="thanks-label">Special thanks to</p>
+        <div class="credit-block credit-thanks">
+          <p class="credit-name">Anurag</p>
+          <a class="credit-link" href="https://anuragr3k.vercel.app" target="_blank" rel="noopener">
+            anuragr3k.vercel.app <span class="ext" aria-hidden="true">↗</span>
+          </a>
         </div>
       </div>
-
-      <aside class="coach-card" aria-label="Coach Ink character turnaround">
-        <span class="coach-sticker" aria-hidden="true">Meet Coach Ink</span>
-        <video class="coach-video" autoplay muted loop playsinline preload="metadata" poster="assets/video/ink-turnaround-poster.jpg" aria-label="Ink mascot turnaround: front, three-quarter, side and back views">
-          <source src="assets/video/ink-turnaround.mp4" type="video/mp4">
-        </video>
-        <div class="coach-caption">
-          <span class="coach-badge">Coach Ink</span>
-          <span class="coach-text">Four angles. Zero advice. He’s just here for morale.</span>
-        </div>
-      </aside>
+      <div class="divider-badge" aria-hidden="true"><i></i><i></i></div>
     </section>
-
-    <!-- ============================= ONLINE DESKS ============================= -->
-    <section id="deskSection" class="desk-section" aria-labelledby="deskSectionTitle">
-      <div class="desk-section-copy">
-        <h2 id="deskSectionTitle">Join Desk or Create Desk</h2>
-        <p>Up to 6 players share one desk — one unique Ink each. Empty Ink seats become bots when the host starts. Desk codes are 4 characters (letters and numbers, no 0, O, 1 or I).</p>
-      </div>
-      <div class="desk-section-actions">
-        <button id="createDeskBtn" class="btn-desk btn-desk-primary" type="button">Create Desk</button>
-        <span class="desk-or" aria-hidden="true">or</span>
-        <form id="joinDeskForm" class="join-desk" novalidate>
-          <label class="sr-only" for="deskCodeInput">Desk code</label>
-          <input id="deskCodeInput" class="desk-code-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="4" placeholder="CODE" />
-          <button id="joinDeskBtn" class="btn-desk" type="submit">Join Desk</button>
-        </form>
-      </div>
-      <p id="deskMainMsg" class="desk-msg" role="alert" hidden></p>
-    </section>
-
-    <section class="picker" aria-labelledby="pickerTitle">
-      <div class="section-head">
-        <h2 id="pickerTitle">Pick your Ink</h2>
-        <p>Cosmetic only — everybody shoves equally hard.</p>
-      </div>
-      <div id="characterGrid" class="character-grid" role="radiogroup" aria-labelledby="pickerTitle"></div>
-    </section>
-  </main>
+  </div>
 
   <!-- ============================= DESK LOBBY ============================= -->
   <main id="deskLobby" class="desk-lobby hidden" aria-labelledby="deskLobbyTitle">
     <header class="desk-lobby-head">
       <div class="desk-lobby-title-wrap">
-        <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span> Online desk</p>
-        <h2 id="deskLobbyTitle" class="desk-lobby-title">Desk <span id="deskRoomCode" class="desk-room-code">----</span></h2>
+        <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span> Online room</p>
+        <h2 id="deskLobbyTitle" class="desk-lobby-title">Room <span id="deskRoomCode" class="desk-room-code">----</span></h2>
       </div>
       <div class="desk-lobby-actions">
         <button id="copyCodeBtn" class="btn-desk btn-desk-light" type="button">Copy Code</button>
-        <button id="leaveDeskBtn" class="btn-desk btn-desk-ghost" type="button">Leave Desk</button>
+        <button id="leaveDeskBtn" class="btn-desk btn-desk-ghost" type="button">Leave Room</button>
       </div>
       <span id="copyCodeStatus" class="copy-status" role="status" aria-live="polite"></span>
     </header>
@@ -231,7 +290,7 @@
   <div id="howModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="howTitle">
     <div class="modal-card" role="document">
       <button id="howClose" class="modal-x" type="button" aria-label="Close how to play">×</button>
-      <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span> Coach Ink’s guide</p>
+      <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span> Quick guide</p>
       <h2 id="howTitle">Three rules. No detentions.</h2>
       <div class="how-grid">
         <article class="how-step">
@@ -251,7 +310,7 @@
         </article>
       </div>
       <p class="how-tip"><strong>Grab stationery!</strong> Ringed pickups land with a marker and trigger automatically when you roll over them: Turbo Tip, Spare Spring, Big Rubber, Glue Stick and (after the first shrink) Correction Tape. Rivals go for them too.</p>
-      <p class="how-tip how-tip-desk"><strong>Play online?</strong> Use <strong>Join Desk or Create Desk</strong> on the lobby screen: up to 6 players share one desk, one unique Ink each, and empty Ink seats become bots when the host starts.</p>
+      <p class="how-tip how-tip-desk"><strong>Play with friends?</strong> Use <strong>Create Room</strong> or <strong>Join Room</strong> on the lobby screen: up to 6 players share one desk, one unique Ink each, and empty Ink seats become bots when the host starts.</p>
       <div class="how-foot">
         <span>On a phone? Left thumb moves, the big <strong>DASH</strong> button shoves. Keyboard hints are for the desk jockeys.</span>
         <button id="howOk" class="btn-primary" type="button">Got it</button>

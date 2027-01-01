@@ -1,11 +1,69 @@
-# Handoff — Eraser Shove (Final Bell)
+# Handoff — Eraser Shove
 
 > **Location note (31 Dec 2026):** on 30 Dec 2026 the Eraser Shove files were deleted to the Recycle Bin when the workspace root (`Default Project`) was replaced by the **RRGZO** static site (`index.html`, `script.js`, `style.css`, `rrgzo-main.zip`, …). On 31 Dec 2026 the game was recovered by copying those items out of the Recycle Bin into `Default Project\eraser-shove\`; the Recycle Bin copies were left untouched. The workspace root is no longer this game's root — always serve from `eraser-shove\`. The old `portfolio/` RRGZO folder is still in the Recycle Bin if needed.
 
-**Handoff date:** 29 December 2026 (recovered 31 December 2026; power-ups + pacing pass 31 December 2026; online Desks + lobby decorative words 31 December 2026)  
+**Handoff date:** 29 December 2026 (recovered 31 December 2026; power-ups + pacing pass 31 December 2026; online rooms + lobby decorative words 31 December 2026; **main menu redesign + credits/feedback page + match counters 1 January 2027**)  
 **Project root:** `C:\Users\Rohan\Documents\Default Project\eraser-shove`  
-**Current build:** **Eraser Shove — solo vs five bots, five stationery power-ups, and server-authoritative online Desks for up to 6 humans**, plus two additive lobby background words  
-**Last full verification (31 Dec 2026–1 Jan 2027):** `npm test` **20/20** (~1.4s); `tests/decor_e2e.py` **3/3** (~4.2s); `tests/multiplayer_e2e.py` **6/6** (~25s); `tests/powerups_e2e.py` **12/12** (~56s); solo `tests/e2e_cdp.py` **19/19** (~4.3 min), all with 0 console errors
+**Current build:** **Eraser Shove — solo vs five bots, five stationery power-ups, server-authoritative Play with Friends rooms for up to 6 humans, redesigned two-page main menu (scroll down to Creators & Feedback), and persisted match counters**  
+**Last full verification (1 Jan 2027):** `npm test` **24/24** (~1.3s); `tests/decor_e2e.py` **3/3** (~4.1s); `tests/multiplayer_e2e.py` **6/6** (~24s); `tests/powerups_e2e.py` **12/12** (~56s); `tests/e2e_cdp.py` **21/21** (~4.6 min), all with 0 console errors
+
+---
+
+## 0. Latest pass — Main menu redesign, credits page & match counters (1 Jan 2027)
+
+**Branding cleanup**
+- Tab title is now exactly `Eraser Shove` (no “Final Bell”).
+- Header brand is just the eraser mark + `ERASER SHOVE` (the “Final Bell presents” kicker span is gone; the title is vertically centered in the top bar).
+- The “Final Bell · Stage 1 · The Qualifier” lobby kicker and the entire **Meet Coach Ink** card/video are removed from the page. The legacy files `assets/video/ink-turnaround.*` are still in `assets/video/` but are no longer referenced or requested. The How-to-Play kicker now reads “Quick guide”.
+
+**Page 1 — main menu** (`#menuScroll > #lobby.lobby > .lobby-inner`)
+- `#menuScroll` is a dedicated scroll container of height `calc(100dvh - var(--topbar-h))`; the document itself never scrolls in the lobby.
+- Left column (`.hero-copy`): `eraser-shove.onrender.com` pill (`.site-url`, links to `https://eraser-shove.onrender.com`), big **Eraser Shove.** title, tagline, description, control guide, and the **Total matches played** card (`#matchStats`: `#statTotal`, `#statSolo`, `#statFriends`).
+- Right column (`.hero-actions`), top to bottom: **Pick your Ink** (existing `#characterGrid` moved inside; compact 6-across frames, fixed sprite heights so images no longer overflow/clip the names) → **Start match as `<Ink>`** (`#playBtn` now has `.btn-start`: lime fill, ink text, dark arrow circle) + `Solo vs 5 Ink bots · One match ≈ 1:30–2:00` → **Play with Friends** (`#deskSection.friends-card`: heading, `UP TO 6 PLAYERS` badge, **Create Room** `#createDeskBtn`, code field `#deskCodeInput`, **Join Room** `#joinDeskBtn`, room-code hint, inline `#deskMainMsg`).
+- `#creditsJumpBtn` is a real button at the bottom of page 1 (“Scroll down — Creators & Feedback”).
+- Background words layer (`.lobby-words`) remains a direct child of `#lobby` with exactly `AnuragR3k` and `RRGZO`; positions were adjusted in the appended CSS for the new layout. The existing `.lobby::before` grid and `.lobby::after` lime disc are untouched (decor suite still verifies this).
+
+**Page 2 — Creators & Feedback** (`#creditsPage`, sibling of `#lobby` inside `#menuScroll`)
+- Two equal halves. Left (lime `#ccff00`): eyebrow “Feedback” + three stacked link buttons — **Add your ideas in game** → `https://www.rrr.com`, **Report Bug** → `https://www.sss.com`, **Review / Feedback** → `https://www.ggg.com` (placeholder URLs supplied by the user; swap when real forms exist).
+- Right (dark board `#0f211d`): “Created by” + **RRGZO** (Bowlby One) + clickable **@rrgzo** → `https://www.instagram.com/rrgzo`; divider line; “Special thanks to”; **Anurag** at the same display size + clickable `anuragr3k.vercel.app` → `https://anuragr3k.vercel.app`. All links use `target="_blank" rel="noopener"`.
+- Divider badge (lime eraser face) sits at the center. On phones (≤560px) the halves stack vertically (feedback top, credits bottom), each filling half of the scroller.
+- `#lobby` and `#creditsPage` are hidden together by hiding `#menuScroll`; `#lobby` still gets `.hidden` when leaving the lobby (tests rely on it). `showMainLobby()` removes `hidden`, resets `menuScroll.scrollTop = 0`, re-runs `updateMenuSnap()` and `refreshStats()`.
+
+**Single-scroll paging**
+- `.menu-scroll.is-snappable` enables `scroll-snap-type: y mandatory`; `#lobby` and `#creditsPage` use `scroll-snap-align: start; scroll-snap-stop: always; height: 100%`.
+- `updateMenuSnap()` (called on init, lobby show, resize, load, `fonts.ready`) adds `.is-snappable` only when `#lobby.scrollHeight` and `#creditsPage.scrollHeight` both fit `menuScroll.clientHeight`. If page 1 does not fit (e.g. 844×390 phone landscape), the class is absent: CSS falls back to `height:auto; min-height:100%`, snap is off, and the menu scrolls normally.
+- `initMenuScroll()` adds a `wheel` listener on `#menuScroll` (passive:false) that only runs while `.is-snappable`: it `preventDefault()`s vertical wheel deltas and smooth-scrolls exactly one page in the wheel direction (`goToMenuPage`), with a 550 ms lock; extra wheel events at page 2 (down) or page 1 (up) are ignored. Verified with real CDP `mouseWheel` events: one notch down → `scrollTop = clientHeight`; one notch up → 0.
+- `#creditsJumpBtn` click jumps to page 2. `PageDown`/`PageUp`/`Home`/`End` page the menu when `.is-snappable` and focus is not in a text field (integrated in the window `keydown` handler).
+- `credits-half` has `overflow:hidden` — without it the decorative pseudo-elements inflated `#creditsPage.scrollHeight` and blocked snap detection.
+
+**Match counters (new feature)**
+- Server (`server.js`): `GET /api/stats` → `{ ok, total, solo, friends, updatedAt }`; `POST /api/stats/record` body `{ mode: 'solo' | 'friends' }` → increments and returns stats. Validation: invalid JSON/mode → 400, body > 2048 bytes → 413, wrong method → 405. Responses are `Cache-Control: no-store`.
+- Persistence: production (`testMode` false) loads/saves `data/stats.json` (override with `ERASER_STATS_FILE`) using tmp-file + rename. Test-mode servers keep counters in memory unless `options.statsFile` is passed. `sanitizeStats()` forces non-negative ints and recomputes `total = solo + friends`; corrupt files load as zeros. `data` is in `DENY_TOP` (never served) and `.gitignore`.
+- Online counting: `countRoomMatch(room)` runs in `tickAll()`, `stepSim()` and the test-only `advance` handler; when `room.sim.state === 'roundEnd'` and `!room.statsCounted`, it sets `room.statsCounted = true` and calls `recordMatch('friends')`. `startMatchInRoom()` resets `room.statsCounted = false` for every start/rematch, so each completed round counts once.
+- Solo counting: `game.js` `endRound()` calls `recordSoloMatch()` when `mode === 'solo'`; guarded by `soloMatchRecorded` (reset in `startMatch()`), updates `applyMenuStats(data)` on success. `refreshStats()` runs on init and every `showMainLobby()`; fetch failures (static fallback/offline) are ignored and the menu keeps its current numbers.
+- Counts are formatted with `toLocaleString('en-US')`. Static-only servers have no `/api/stats`, so counters stay at 0 and solo remains playable.
+- Debug additions: `__eraserDebug.stats()` and `__eraserDebug.refreshStats()`.
+
+**Room terminology (main menu + room flow)**
+- Main menu: “Join Desk or Create Desk” → **Play with Friends**; “Create Desk” → **Create Room**; “Join Desk” → **Join Room**; hint: “Room codes are 4 characters — letters and numbers, no 0, O, 1 or I.”
+- Room lobby: kicker “Online room”, title `Room XXXX`, button **Leave Room**. Results: **Back to Room Lobby** (host) / **Leave Room** (guest).
+- Client messages now say “room server”, “Room code …”, “No room found…”, etc. Server `codeError` and room errors say “Room …” while keeping the tested substrings (`4 letters or numbers`, `full (6 of 6 players)`, `already in progress`). Internal names (`desk` IDs, `?desk=CODE`, WebSocket actions, `createDeskServer`) are unchanged for compatibility.
+
+**Tests updated / added**
+- `tests/node/stats.test.js` (new, 4 tests): stats API + validation, file persistence + sanitization + `/data` denial, online room counted once at roundEnd and again on rematch, test `advance` counting. `package.json` test script now includes it → **24/24**.
+- `tests/e2e_cdp.py` (**21** checks): `lobby_loads_and_cards` now asserts exact title, no Final Bell/Coach Ink copy, URL pill above title, stats card, right-column order and room labels; `lobby_resources_fonts_and_no_errors` asserts no `<video>` and no `ink-turnaround` requests; layout/mobile tests assert `.is-snappable` and page-1 fit at 1440×900 / 1366×768 / 1280×720 / 390×844; new `lobby_credits_page_and_single_scroll` (5 links, colors, fonts, real wheel down/up, hint button, mobile stacked layout) and `menu_stats_counter_updates_after_solo_match` (skips gracefully if `/api/stats` is missing).
+- `tests/multiplayer_e2e.py`: expected labels updated to “Back to Room Lobby” / “Leave Room” / “No room found” / “reach the room server”; after two online rounds the guest’s menu must show the server’s `friends` count.
+- `tests/decor_e2e.py`: word-count check scoped to `#lobby.innerText` (the credits page intentionally shows RRGZO as real content); `centerClosestInteractive` selector updated for `.friends-card`, `.match-stats`, `.site-url`, `.credits-page`. Still 3/3.
+- `tests/powerups_e2e.py`: unchanged, 12/12.
+- Viewport checks done during the pass: 1440×900, 1366×768, 1280×720, 1024×768, 768×1024, 390×844, 375×667, 360×640 snap and fit; 844×390 flows without snap as designed.
+
+**Gotchas**
+- Do not set `height:auto` on `.lobby-inner` while `.is-snappable` is on: page 1 must fill `100%` of `#menuScroll` so the hint sits at the bottom and the hero is vertically centered.
+- Decorative pseudo-elements on `.credits-half` must stay clipped (`overflow:hidden`) or `#creditsPage.scrollHeight` exceeds its height and `updateMenuSnap()` disables snap.
+- `#lobby` height is `100%` in snap mode; the fallback rule is `.menu-scroll:not(.is-snappable) > #lobby.lobby, … > #creditsPage { height:auto; min-height:100% }`.
+- Counter persistence on Render free is ephemeral (`data/stats.json` resets on restart/sleep). For durable counts attach a Render Disk and set `ERASER_STATS_FILE` (e.g. `/var/data/stats.json`).
+- Solo counts are client-reported (friendly counter, not cheat-proof); online counts are authoritative.
+- The three feedback URLs are placeholders from the user (`rrr.com`, `sss.com`, `ggg.com`).
 
 ---
 
@@ -233,18 +291,26 @@ The result overlay shows **"You win!"** if the local Ink wins, otherwise `<Ink> 
 - In-memory rooms → single instance; a restart drops rooms. Scaling horizontally would need shared room state/pub-sub (out of scope).
 - `ERASER_TEST` must stay unset in production.
 
+**Render.com deploy (verified hosting recipe)**
+1. Push the project (or parent repo) to GitHub/GitLab/Bitbucket; Render deploys from Git. `render.yaml` at the project root defines a single `web` service (`runtime: node`, `npm ci` / `npm start`, health check `/health`, `NODE_VERSION=20`).
+2. Dashboard alternative: **New + → Web Service** (not Static Site) → repo → Root Directory `eraser-shove` if it is a subfolder → Build `npm ci` → Start `npm start` → Health Check `/health` → one instance.
+3. Environment: `NODE_VERSION=20` only. Do not set `PORT` (Render provides it), `ERASER_TEST`, or `NODE_ENV=test`. The server binds `0.0.0.0`; WS uses the same origin (`wss://<app>.onrender.com/ws`), so no extra proxy/route config.
+4. Open `/` and check `/health` → `{"ok":true}`. Create a Desk and test in two browser tabs.
+5. Free plan sleeps after inactivity (slow first load, rooms dropped on restart). Use a paid always-on instance for reliable rooms. Never scale above one instance. Blueprint: commit `render.yaml`, then Render **New + → Blueprint**.
+
 ---
 
 ## 4. File Map
 
 | Path | Role |
 |---|---|
-| `index.html` (~265 lines) | Page shell: topbar, lobby/hero/picker, **Join Desk or Create Desk** section, **decorative words layer**, **Desk Lobby** view, game HUD/roster/power-up strip/stage, result overlay (+ online feedback), How to Play modal, `<noscript>`; `#characterGrid` is populated by JS; loads `sim.js` before `game.js`. |
-| `styles.css` (~3585 lines) | Complete design system: fonts, tokens, lobby, character cards, **desk section/Desk Lobby/seats**, **lobby words layer**, game HUD/roster/**power-up strip**/stage, overlays, modal, responsive breakpoints, touch controls (incl. **DASH charge pips**), reduced motion. |
-| `sim.js` (~1570 lines) | **Shared gameplay simulation** (browser global `EraserSim` + Node `require`): constants, seeded RNG, players/inputs, dashes/charges, power-ups, pickups/patches, bots, collisions, desk schedule, falls, eliminations/placements/winner, events, snapshot. No DOM/UI. |
-| `game.js` (~3460 lines) | Browser client in one IIFE: canvas rendering, input, audio, particles, HUD/power strip, lobby/picker, Desk Lobby UI, netcode/interpolation, solo simulation driving, debug/test hooks. |
-| `server.js` (~880 lines) | Node 18+ single service: safe static files, `/health`, WebSocket `/ws`, protocol validation/rate limits/heartbeat, in-memory rooms, authoritative 60 Hz ticking + 25 Hz snapshots, host migration/disconnect-to-bot, test-mode hooks. |
-| `package.json` / `package-lock.json` | `npm start` / `npm test`; only production dependency `ws`. |
+| `index.html` (~308 lines) | Page shell: topbar (brand without kicker), `#menuScroll` holding page 1 (`#lobby`: site pill, hero info, match-stats card, picker, lime Start button, Play with Friends card, scroll hint, decorative words layer) and page 2 (`#creditsPage`: lime feedback links + dark RRGZO/Anurag credits), **Room Lobby** view, game HUD/roster/power-up strip/stage, result overlay, How to Play modal, `<noscript>`; `#characterGrid` is populated by JS; loads `sim.js` before `game.js`. |
+| `styles.css` (~4400 lines) | Complete design system: fonts, tokens, legacy lobby rules, **main-menu redesign block at the end** (`#menuScroll` snap pages, `.lobby-inner`, site pill, match-stats card, compact right-column picker/start/friends, credits split page, responsive desktop/tablet/phone/short-screen rules), character cards, **room lobby/seats**, **lobby words layer**, game HUD/roster/**power-up strip**/stage, overlays, modal, touch controls (incl. **DASH charge pips**), reduced motion. |
+| `sim.js` (~1447 lines) | **Shared gameplay simulation** (browser global `EraserSim` + Node `require`): constants, seeded RNG, players/inputs, dashes/charges, power-ups, pickups/patches, bots, collisions, desk schedule, falls, eliminations/placements/winner, events, snapshot. No DOM/UI. |
+| `game.js` (~3360 lines) | Browser client in one IIFE: canvas rendering, input, audio, particles, HUD/power strip, main menu/picker, **menu scroll-snap paging + match counters**, Room Lobby UI, netcode/interpolation, solo simulation driving, debug/test hooks. |
+| `server.js` (~945 lines) | Node 18+ single service: safe static files, `/health`, **`/api/stats` + `/api/stats/record` with JSON-file persistence**, WebSocket `/ws`, protocol validation/rate limits/heartbeat, in-memory rooms, authoritative 60 Hz ticking + 25 Hz snapshots, **online match counting at roundEnd**, host migration/disconnect-to-bot, test-mode hooks. |
+| `package.json` / `package-lock.json` | `npm start` / `npm test` (sim + room + stats tests); only production dependency `ws`. |
+| `render.yaml` | Optional Render.com Blueprint: one Node web service, `npm ci`/`npm start`, health `/health`, `NODE_VERSION=20`. |
 | `.gitignore` | Ignores `node_modules/`, `.env`, logs and Python test caches. |
 | `README.md` | Player/developer overview, controls, power-up table, online Desks, protocol, deployment, background words, accessibility, testing, debug, scope. |
 | `HANDOFF.md` | This document. |
@@ -651,6 +717,8 @@ Power-ups:       Turbo Tip (next dash +30%, bonus ×1.5) · Spare Spring (2 char
 Round length:    ~1:45–1:50 typical (105.9–107.2s observed across 16 sim runs + real-time runs; min > 1:30); cap via FORCE_INDEX = 28 shrinks (~109s) + endgame push
 Win condition:   last eraser on the desk; local win title "You win!", else "<Ink> wins!"; tape saves never change KO/placement; exactly one winner online and solo
 Server model:    single Node 18+ instance; in-memory rooms; WebSocket /ws same origin; only dependency ws; not Vercel serverless
+Render deploy:   Web Service (not Static), root directory optional, npm ci / npm start, health /health, NODE_VERSION=20,
+                 no PORT/ERASER_TEST/NODE_ENV=test, exactly 1 instance; render.yaml included; free plan sleeps
 Background:      exactly one AnuragR3k + one RRGZO, white 0.26/0.22 opacity, aria-hidden lobby layer only, no existing bg changes
 Last test runs:  npm test 20/20; decor 3/3; multiplayer 6/6; powerups 12/12; e2e_cdp 19/19 (31 Dec 2026–1 Jan 2027, 0 console errors)
 ```

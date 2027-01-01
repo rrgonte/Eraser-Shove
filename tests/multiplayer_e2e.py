@@ -304,7 +304,7 @@ class MultiplayerSuite:
             unknown = "ZZZZ" if code != "ZZZZ" else "YYYY"
             c3.fill("#deskCodeInput", unknown)
             c3.click("#joinDeskBtn")
-            c3.wait("unknown code", lambda: "No desk found" in c3.eval("document.getElementById('deskMainMsg').textContent"), 4)
+            c3.wait("unknown code", lambda: "No room found" in c3.eval("document.getElementById('deskMainMsg').textContent"), 4)
             require(c3.eval("document.getElementById('deskLobby').classList.contains('hidden')"), "unknown code must not open a desk lobby")
 
             # Join from the prefilled/shared URL actually works.
@@ -397,10 +397,10 @@ class MultiplayerSuite:
                 require(res["youRows"] == 1, "%s should highlight exactly one local placement row" % c.label)
                 if c is c1:
                     require("Rematch" in res["rematch"] and not res["rematchDisabled"], "host Rematch enabled: %r" % res)
-                    require(res["change"] == "Back to Desk Lobby", "host secondary action: %r" % res["change"])
+                    require(res["change"] == "Back to Room Lobby", "host secondary action: %r" % res["change"])
                 else:
                     require("Waiting for host" in res["rematch"] and res["rematchDisabled"], "guest waits for host: %r" % res)
-                    require(res["change"] == "Leave Desk", "guest secondary action: %r" % res["change"])
+                    require(res["change"] == "Leave Room", "guest secondary action: %r" % res["change"])
 
             # Host rematch starts a new synchronized match for both clients.
             epoch0 = c1.net()["epoch"]
@@ -426,6 +426,11 @@ class MultiplayerSuite:
             c2.click("#leaveDeskBtn")
             c2.wait("guest left", lambda: c2.net()["connected"] is False, 4)
             require(c2.eval("!document.getElementById('lobby').classList.contains('hidden')"), "guest back in main lobby")
+            require(c2.eval("!document.getElementById('menuScroll').classList.contains('hidden')"), "menu scroller visible in main lobby")
+            # Two finished online rounds (initial + rematch) were counted as friends matches.
+            stats = c2.eval("fetch('/api/stats', { cache: 'no-store' }).then(r => r.json())")
+            require(stats.get("ok") and stats["friends"] >= 2, "online rounds should count as friends matches: %r" % stats)
+            c2.wait("friends counter shown on menu", lambda: c2.eval("document.getElementById('statFriends').textContent") == "{:,}".format(stats["friends"]), 4)
             require(c1.wait("host sees 1 player", lambda: c1.net()["players"] == 1, 4), "host room shrinks")
             c1.click("#leaveDeskBtn")
             c1.wait("host left", lambda: c1.net()["connected"] is False, 4)
@@ -455,7 +460,7 @@ class MultiplayerSuite:
             self.finish_match(c2, [c2])
             res = c2.eval("({rematch: document.getElementById('rematchBtn').textContent, disabled: document.getElementById('rematchBtn').disabled, change: document.getElementById('changeBtn').textContent})")
             require("Rematch" in res["rematch"] and not res["disabled"], "new host gets Rematch controls: %r" % res)
-            require(res["change"] == "Back to Desk Lobby", "new host gets Back to Desk Lobby: %r" % res)
+            require(res["change"] == "Back to Room Lobby", "new host gets Back to Desk Lobby: %r" % res)
             c2.click("#rematchBtn")
             c2.wait_snapshot(lambda s: s["state"] == "countdown" and s["alive"] == 6, "migrated rematch countdown", 6)
             self.skip_and_wait_playing(c2, [c2])
@@ -482,7 +487,7 @@ class MultiplayerSuite:
             unknown = "ZZZZ"
             c.fill("#deskCodeInput", unknown)
             c.click("#joinDeskBtn")
-            c.wait("not found", lambda: "No desk found" in c.eval("document.getElementById('deskMainMsg').textContent"), 4)
+            c.wait("not found", lambda: "No room found" in c.eval("document.getElementById('deskMainMsg').textContent"), 4)
             c.assert_no_errors()
 
             # Fresh page (no open socket) then go offline: the handled failure must be friendly.
@@ -491,7 +496,7 @@ class MultiplayerSuite:
             time.sleep(0.3)
             offline = c.eval("navigator.onLine === false")
             c.click("#createDeskBtn")
-            c.wait("offline error", lambda: "reach the desk server" in c.eval("document.getElementById('deskMainMsg').textContent"), 8)
+            c.wait("offline error", lambda: "reach the room server" in c.eval("document.getElementById('deskMainMsg').textContent"), 8)
             require("Solo play still works" in c.eval("document.getElementById('deskMainMsg').textContent"), "offline copy should point at solo play")
             require(c.eval("document.getElementById('createDeskBtn').disabled") is False, "create button should recover after the offline error")
             c.assert_no_errors(allow_expected_ws_log=True)
@@ -503,7 +508,7 @@ class MultiplayerSuite:
             c.tab.send("Network.emulateNetworkConditions", {"offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1})
             time.sleep(0.2)
             c.assert_no_errors(allow_expected_ws_log=True)
-            print("  inline format/not-found alerts; offline shows “Can’t reach the desk server. Solo play still works.” and solo starts")
+            print("  inline format/not-found alerts; offline shows “Can't reach the room server. Solo play still works.” and solo starts")
         finally:
             self.cleanup()
 

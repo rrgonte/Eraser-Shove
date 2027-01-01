@@ -41,6 +41,9 @@
   const $ = (id) => document.getElementById(id);
 
   const lobby = $('lobby');
+  const menuScroll = $('menuScroll');
+  const creditsPage = $('creditsPage');
+  const creditsJumpBtn = $('creditsJumpBtn');
   const deskLobbyEl = $('deskLobby');
   const gameScreen = $('gameScreen');
   const stageWrap = $('stageWrap');
@@ -62,7 +65,12 @@
   const joinDeskBtn = $('joinDeskBtn');
   const deskMainMsg = $('deskMainMsg');
 
-  // Desk lobby
+  // Match counters (main menu)
+  const statTotal = $('statTotal');
+  const statSolo = $('statSolo');
+  const statFriends = $('statFriends');
+
+  // Room lobby
   const deskRoomCode = $('deskRoomCode');
   const copyCodeBtn = $('copyCodeBtn');
   const leaveDeskBtn = $('leaveDeskBtn');
@@ -157,6 +165,10 @@
   let noiseBuffer = null;
   let muted = false;
 
+  // Menu match counters (fetched from /api/stats, updated after each counted match)
+  const menuStats = { total: 0, solo: 0, friends: 0 };
+  let soloMatchRecorded = false;
+
   // Multiplayer session state (netcode + authoritative snapshot buffer)
   const mp = {
     ws: null,
@@ -235,6 +247,99 @@
       else c.lineTo(px, py);
     }
     c.closePath();
+  }
+
+  // -------------------------------------------------------------------------
+  // Match counters (total / solo / play with friends)
+  // -------------------------------------------------------------------------
+  function formatStatCount(n) {
+    const v = Math.max(0, Math.floor(Number(n) || 0));
+    return v.toLocaleString('en-US');
+  }
+
+  function applyMenuStats(data) {
+    if (!data) return;
+    menuStats.total = Math.max(0, Math.floor(Number(data.total) || 0));
+    menuStats.solo = Math.max(0, Math.floor(Number(data.solo) || 0));
+    menuStats.friends = Math.max(0, Math.floor(Number(data.friends) || 0));
+    if (!menuStats.total) menuStats.total = menuStats.solo + menuStats.friends;
+    statTotal.textContent = formatStatCount(menuStats.total);
+    statSolo.textContent = formatStatCount(menuStats.solo);
+    statFriends.textContent = formatStatCount(menuStats.friends);
+  }
+
+  async function refreshStats() {
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    try {
+      const res = await fetch('/api/stats', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok) applyMenuStats(data);
+    } catch (err) { /* static fallback or offline: keep the current numbers */ }
+  }
+
+  async function recordSoloMatch() {
+    if (soloMatchRecorded) return;
+    soloMatchRecorded = true;
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    try {
+      const res = await fetch('/api/stats/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'solo' })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok) applyMenuStats(data);
+    } catch (err) { /* ignore: the match still counts locally for this session */ }
+  }
+
+  // -------------------------------------------------------------------------
+  // Menu scroll-snap (page 1 = main menu, page 2 = creators & feedback)
+  // -------------------------------------------------------------------------
+  function menuCanSnap() {
+    if (screen !== 'lobby' || menuScroll.classList.contains('hidden')) return false;
+    const h = menuScroll.clientHeight;
+    if (h < 240) return false;
+    return lobby.scrollHeight <= h + 2 && creditsPage.scrollHeight <= h + 2;
+  }
+
+  function updateMenuSnap() {
+    menuScroll.classList.toggle('is-snappable', menuCanSnap());
+  }
+
+  function goToMenuPage(page) {
+    const top = page > 0 ? menuScroll.clientHeight : 0;
+    try {
+      menuScroll.scrollTo({ top, behavior: REDUCED ? 'auto' : 'smooth' });
+    } catch (err) {
+      menuScroll.scrollTop = top;
+    }
+  }
+
+  function initMenuScroll() {
+    if (creditsJumpBtn) {
+      creditsJumpBtn.addEventListener('click', () => {
+        unlockAudio();
+        playSound('click');
+        goToMenuPage(1);
+      });
+    }
+    let wheelLockUntil = 0;
+    menuScroll.addEventListener('wheel', (event) => {
+      if (screen !== 'lobby' || event.ctrlKey) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.deltaY === 0) return;
+      if (!menuScroll.classList.contains('is-snappable')) return;
+      event.preventDefault();
+      const now = performance.now();
+      if (now < wheelLockUntil) return;
+      const h = menuScroll.clientHeight || 1;
+      const current = menuScroll.scrollTop >= h * 0.5 ? 1 : 0;
+      const target = current + (event.deltaY > 0 ? 1 : -1);
+      if (target < 0 || target > 1) return;
+      wheelLockUntil = now + 550;
+      goToMenuPage(target);
+    }, { passive: false });
   }
 
   // -------------------------------------------------------------------------
@@ -2023,10 +2128,12 @@
 
     document.body.classList.add('in-game', 'playing');
     document.body.classList.remove('desk-active');
+    menuScroll.classList.add('hidden');
     lobby.classList.add('hidden');
     deskLobbyEl.classList.add('hidden');
     gameScreen.classList.remove('hidden');
     setUrlDesk(null);
+    soloMatchRecorded = false;
 
     const seed = ((Date.now() & 0x7fffffff) ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     sim = Sim.createSim({ seed });
@@ -2106,6 +2213,7 @@
     document.body.classList.remove('in-game', 'playing', 'desk-active');
     gameScreen.classList.add('hidden');
     deskLobbyEl.classList.add('hidden');
+    menuScroll.classList.remove('hidden');
     lobby.classList.remove('hidden');
     screen = 'lobby';
     state = 'lobby';
@@ -2114,6 +2222,9 @@
     resetInputs();
     clearDeskLobbyMsg();
     window.scrollTo(0, 0);
+    menuScroll.scrollTop = 0;
+    window.requestAnimationFrame(updateMenuSnap);
+    refreshStats();
   }
 
   function returnToLobby() {
@@ -2143,6 +2254,9 @@
     document.body.classList.remove('playing');
     resultSnap = view && view.players ? view : (mp.latest || soloSnap);
     showResult(resultSnap);
+    // Online matches are counted server-side when the room sim reaches roundEnd;
+    // solo rounds are reported once from here.
+    if (mode === 'solo') recordSoloMatch();
   }
 
   function hideResult() {
@@ -2181,12 +2295,12 @@
       rematchBtn.disabled = false;
       rematchBtn.innerHTML = '<span>Rematch</span><span class="btn-icon" aria-hidden="true">↻</span>';
       changeBtn.disabled = false;
-      changeBtn.textContent = 'Back to Desk Lobby';
+      changeBtn.textContent = 'Back to Room Lobby';
     } else {
       rematchBtn.disabled = true;
       rematchBtn.innerHTML = '<span>Waiting for host…</span>';
       changeBtn.disabled = false;
-      changeBtn.textContent = 'Leave Desk';
+      changeBtn.textContent = 'Leave Room';
     }
   }
 
@@ -2258,7 +2372,7 @@
         setDeskButtonsBusy(false);
         if (screen === 'lobby') {
           const socketOpen = mp.ws && mp.ws.readyState === WebSocket.OPEN;
-          if (!socketOpen) setDeskMainMsg("Can't reach the desk server. Solo play still works.", 'error');
+          if (!socketOpen) setDeskMainMsg("Can't reach the room server. Solo play still works.", 'error');
         }
       }, 5000);
     }
@@ -2537,6 +2651,7 @@
     resetInputs();
     document.body.classList.remove('in-game', 'playing');
     document.body.classList.add('desk-active');
+    menuScroll.classList.add('hidden');
     lobby.classList.add('hidden');
     gameScreen.classList.add('hidden');
     deskLobbyEl.classList.remove('hidden');
@@ -2628,9 +2743,9 @@
       const code = String(raw).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
       deskCodeInput.value = code;
       if (code.length === 4 && /^[A-HJ-NP-Z2-9]{4}$/.test(code)) {
-        setDeskMainMsg(`Desk code ${code} is ready. Pick your Ink, then press Join Desk.`, 'info');
+        setDeskMainMsg(`Room code ${code} is ready. Pick your Ink, then press Join Room.`, 'info');
       } else {
-        setDeskMainMsg('That desk link doesn’t look right. Desk codes use 4 letters or numbers (no 0, O, 1 or I).', 'error');
+        setDeskMainMsg('That room link doesn’t look right. Room codes use 4 letters or numbers (no 0, O, 1 or I).', 'error');
       }
       window.requestAnimationFrame(() => {
         if (screen === 'lobby') joinDeskBtn.focus({ preventScroll: true });
@@ -2640,7 +2755,7 @@
 
   function deskButtonsOfflineError() {
     setDeskButtonsBusy(false);
-    setDeskMainMsg("Can't reach the desk server. Solo play still works.", 'error');
+    setDeskMainMsg("Can't reach the room server. Solo play still works.", 'error');
   }
 
   async function createDesk() {
@@ -2671,7 +2786,7 @@
     const code = String(deskCodeInput.value || '').trim().toUpperCase();
     deskCodeInput.value = code.slice(0, 4);
     if (code.length !== 4 || !/^[A-HJ-NP-Z2-9]{4}$/.test(code)) {
-      setDeskMainMsg('That code doesn’t look right. Desk codes use 4 letters or numbers (no 0, O, 1 or I).', 'error');
+      setDeskMainMsg('That code doesn’t look right. Room codes use 4 letters or numbers (no 0, O, 1 or I).', 'error');
       deskCodeInput.focus({ preventScroll: true });
       try { deskCodeInput.select(); } catch (err) { /* ignore */ }
       return;
@@ -2698,7 +2813,7 @@
     playSound('select');
     clearDeskLobbyMsg();
     if (!sendRaw({ type: 'selectInk', v: PROTOCOL_VERSION, ink })) {
-      setDeskLobbyMsg('You’re offline. Rejoin the desk to switch Inks.', 'error');
+      setDeskLobbyMsg('You’re offline. Rejoin the room to switch Inks.', 'error');
     }
   }
 
@@ -2708,7 +2823,7 @@
     clearDeskLobbyMsg();
     playSound('click');
     if (!sendRaw({ type: 'start', v: PROTOCOL_VERSION })) {
-      setDeskLobbyMsg("Can't reach the desk server. Refresh and rejoin the desk.", 'error');
+      setDeskLobbyMsg("Can't reach the room server. Refresh and rejoin the room.", 'error');
     }
   }
 
@@ -2763,7 +2878,7 @@
         ta.remove();
       } catch (err) { ok = false; }
     }
-    copyCodeStatus.textContent = ok ? `Desk code ${code} copied to clipboard.` : `Copy unavailable — the desk code is ${code}.`;
+    copyCodeStatus.textContent = ok ? `Room code ${code} copied to clipboard.` : `Copy unavailable — the room code is ${code}.`;
     if (ok) {
       copyCodeBtn.textContent = 'Copied!';
       window.clearTimeout(mp.copyTimer);
@@ -2785,6 +2900,7 @@
       screen = 'game';
       document.body.classList.remove('desk-active');
       document.body.classList.add('in-game', 'playing');
+      menuScroll.classList.add('hidden');
       lobby.classList.add('hidden');
       deskLobbyEl.classList.add('hidden');
       gameScreen.classList.remove('hidden');
@@ -2961,7 +3077,7 @@
     }
     if (!mp.room || mp.room.hostId !== mp.clientId) return;
     clearResultFeedback();
-    if (!sendRaw({ type: 'rematch', v: PROTOCOL_VERSION })) setResultFeedback("Can't reach the desk server. Try again in a moment.");
+    if (!sendRaw({ type: 'rematch', v: PROTOCOL_VERSION })) setResultFeedback("Can't reach the room server. Try again in a moment.");
   }
 
   function onChangeClick() {
@@ -2975,7 +3091,7 @@
     }
     if (mp.room.hostId === mp.clientId) {
       clearResultFeedback();
-      if (!sendRaw({ type: 'toLobby', v: PROTOCOL_VERSION })) setResultFeedback("Can't reach the desk server. Try again in a moment.");
+      if (!sendRaw({ type: 'toLobby', v: PROTOCOL_VERSION })) setResultFeedback("Can't reach the room server. Try again in a moment.");
     } else {
       leaveDesk();
     }
@@ -3128,7 +3244,16 @@
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (isEditableTarget(event.target)) return; // let desk-code typing work normally
+      if (isEditableTarget(event.target)) return; // let room-code typing work normally
+
+      // Main menu paging (one page per key press) while the menu can snap.
+      if (screen === 'lobby' && menuScroll.classList.contains('is-snappable') && !event.repeat) {
+        if (code === 'PageDown' || code === 'PageUp' || code === 'Home' || code === 'End') {
+          event.preventDefault();
+          goToMenuPage(code === 'PageDown' || code === 'End' ? 1 : 0);
+          return;
+        }
+      }
 
       if (GAME_KEYS.has(code) && inRound()) event.preventDefault();
       if (code === 'Space' && inRound()) event.preventDefault();
@@ -3182,7 +3307,13 @@
         fitStage();
         setupCanvas();
       }
+      if (screen === 'lobby') {
+        updateMenuSnap();
+        const h = menuScroll.clientHeight;
+        if (menuScroll.scrollTop > h * 0.5) menuScroll.scrollTop = h;
+      }
     });
+    window.addEventListener('load', updateMenuSnap);
 
     if ('ResizeObserver' in window) {
       const ro = new ResizeObserver(() => {
@@ -3427,6 +3558,12 @@
         onSocketClose(ws);
         closeSocketQuietly();
         return true;
+      },
+      stats() {
+        return Object.assign({}, menuStats);
+      },
+      refreshStats() {
+        return refreshStats().then(() => Object.assign({}, menuStats));
       }
     };
     window.__eraserDebug = dbg;
@@ -3440,7 +3577,10 @@
 
     buildPicker();
     bindEvents();
+    initMenuScroll();
     updateSoundBtn();
+    refreshStats();
+    updateMenuSnap();
 
     let initial = 'lime';
     try {
@@ -3459,6 +3599,7 @@
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
         if (screen === 'game' && view) draw();
+        if (screen === 'lobby') updateMenuSnap();
       }).catch(() => {});
     }
   }

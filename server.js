@@ -42,7 +42,43 @@ const MIME = {
 };
 
 // Files/directories that are never served as static assets.
-const DENY_TOP = new Set(['node_modules', 'tests', 'server.js', 'package.json', 'package-lock.json', 'run.txt']);
+const DENY_TOP = new Set(['node_modules', 'tests', 'data', 'server.js', 'package.json', 'package-lock.json', 'run.txt']);
+const STATS_VERSION = 1;
+
+function sanitizeStats(raw) {
+  const solo = Math.max(0, Math.floor(Number(raw && raw.solo) || 0));
+  const friends = Math.max(0, Math.floor(Number(raw && raw.friends) || 0));
+  const updatedAt = raw && typeof raw.updatedAt === 'string' ? raw.updatedAt : null;
+  return { solo, friends, total: solo + friends, updatedAt };
+}
+
+function loadStatsFromFile(file) {
+  if (!file) return sanitizeStats(null);
+  try {
+    return sanitizeStats(JSON.parse(fs.readFileSync(file, 'utf8')));
+  } catch (err) {
+    return sanitizeStats(null);
+  }
+}
+
+function persistStatsFile(file, stats) {
+  if (!file) return false;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({
+      v: STATS_VERSION,
+      total: stats.total,
+      solo: stats.solo,
+      friends: stats.friends,
+      updatedAt: stats.updatedAt
+    }, null, 2));
+    fs.renameSync(tmp, file);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
 const DENY_TOP_CASE = new Set(Array.from(DENY_TOP, (s) => s.toLowerCase()));
 
 function normalizeCode(raw) {
@@ -62,7 +98,7 @@ function codeError(code) {
     type: 'error',
     v: PROTOCOL_VERSION,
     code,
-    message: 'That code doesn’t look right. Desk codes use 4 letters or numbers (no 0, O, 1 or I).'
+    message: 'That code doesn’t look right. Room codes use 4 letters or numbers (no 0, O, 1 or I).'
   };
 }
 
@@ -94,9 +130,79 @@ function createDeskServer(options = {}) {
   let seedCounter = 0;
   let nextConnId = 1;
 
+  // Match counters. Production persists to data/stats.json (override with
+  // ERASER_STATS_FILE); test-mode servers keep counters in memory unless a
+  // statsFile is passed explicitly, so test runs never touch real data.
+  const statsFile = options.statsFile !== undefined
+    ? options.statsFile
+    : (testMode ? null : (process.env.ERASER_STATS_FILE || path.join(ROOT, 'data', 'stats.json')));
+  const stats = loadStatsFromFile(statsFile);
+
   function log(...args) {
     if (options.quiet) return;
     console.log('[desk]', ...args);
+  }
+
+  function statsView() {
+    return { ok: true, total: stats.total, solo: stats.solo, friends: stats.friends, updatedAt: stats.updatedAt };
+  }
+
+  function recordMatch(kind) {
+    if (kind !== 'solo' && kind !== 'friends') return statsView();
+    stats[kind] += 1;
+    stats.total = stats.solo + stats.friends;
+    stats.updatedAt = new Date().toISOString();
+    persistStatsFile(statsFile, stats);
+    return statsView();
+  }
+
+  // Online matches are counted server-side the moment the room's authoritative
+  // simulation reaches roundEnd, exactly once per started match (epoch).
+  function countRoomMatch(room) {
+    if (!room || room.phase !== 'match' || !room.sim || room.statsCounted) return;
+    if (room.sim.state !== 'roundEnd') return;
+    room.statsCounted = true;
+    recordMatch('friends');
+    log(`room ${room.code} match counted (friends total ${stats.friends})`);
+  }
+
+  function handleRecordMatch(req, res) {
+    const limit = 2048;
+    let size = 0;
+    let aborted = false;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      if (aborted) return;
+      size += chunk.length;
+      if (size > limit) {
+        aborted = true;
+        sendJson(res, 413, { ok: false, error: 'Payload too large' });
+        try { req.destroy(); } catch (err) { /* ignore */ }
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (aborted) return;
+      let body;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: 'Invalid JSON' });
+        return;
+      }
+      const mode = body && body.mode;
+      if (mode !== 'solo' && mode !== 'friends') {
+        sendJson(res, 400, { ok: false, error: 'mode must be solo or friends' });
+        return;
+      }
+      sendJson(res, 200, recordMatch(mode));
+    });
+    req.on('error', () => {
+      if (aborted) return;
+      aborted = true;
+      try { res.destroy(); } catch (err) { /* ignore */ }
+    });
   }
 
   // ------------------------------------------------------------------ HTTP
@@ -113,17 +219,33 @@ function createDeskServer(options = {}) {
 
   function handleHttp(req, res) {
     try {
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Method Not Allowed');
-        return;
-      }
       let url;
       try {
         url = new URL(req.url, 'http://localhost');
       } catch (err) {
         res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Bad Request');
+        return;
+      }
+      if (url.pathname === '/api/stats') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          sendJson(res, 405, { ok: false, error: 'Method Not Allowed' }, { Allow: 'GET, HEAD' });
+          return;
+        }
+        sendJson(res, 200, statsView());
+        return;
+      }
+      if (url.pathname === '/api/stats/record') {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { ok: false, error: 'Method Not Allowed' }, { Allow: 'POST' });
+          return;
+        }
+        handleRecordMatch(req, res);
+        return;
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Method Not Allowed');
         return;
       }
       if (url.pathname === '/health') {
@@ -371,6 +493,7 @@ function createDeskServer(options = {}) {
     room.phase = 'match';
     room.epoch = (room.epoch || 0) + 1;
     room.seq = 0;
+    room.statsCounted = false;
     room.lastBroadcast = performance.now();
     broadcastRoom(room);
     // First state message immediately carries the 3s countdown for everyone.
@@ -426,7 +549,7 @@ function createDeskServer(options = {}) {
 
   function handleCreate(conn, msg) {
     if (conn.room) {
-      sendError(conn, 'in_room', 'You are already at a desk. Leave it first.');
+      sendError(conn, 'in_room', 'You are already in a room. Leave it first.');
       return;
     }
     let code = null;
@@ -436,7 +559,7 @@ function createDeskServer(options = {}) {
       code = null;
     }
     if (!code) {
-      sendError(conn, 'server_busy', 'Could not create a desk right now. Please try again.');
+      sendError(conn, 'server_busy', 'Could not create a room right now. Please try again.');
       return;
     }
     const requested = typeof msg.ink === 'string' && INK_IDS.has(msg.ink) ? msg.ink : null;
@@ -461,7 +584,7 @@ function createDeskServer(options = {}) {
 
   function handleJoin(conn, msg) {
     if (conn.room) {
-      sendError(conn, 'in_room', 'You are already at a desk. Leave it first.');
+      sendError(conn, 'in_room', 'You are already in a room. Leave it first.');
       return;
     }
     const code = normalizeCode(msg.code);
@@ -471,21 +594,21 @@ function createDeskServer(options = {}) {
     }
     const room = rooms.get(code);
     if (!room) {
-      sendError(conn, 'not_found', `No desk found with code ${code}. Check the code or create a new desk.`);
+      sendError(conn, 'not_found', `No room found with code ${code}. Check the code or create a new room.`);
       return;
     }
     if (room.phase !== 'lobby') {
-      sendError(conn, 'in_progress', 'That desk’s match is already in progress. Try again when it returns to the desk lobby.');
+      sendError(conn, 'in_progress', 'That room’s match is already in progress. Try again when it returns to the room lobby.');
       return;
     }
     if (room.members.size >= MAX_MEMBERS) {
-      sendError(conn, 'full', 'That desk is full (6 of 6 players). Try another code or create a new desk.');
+      sendError(conn, 'full', 'That room is full (6 of 6 players). Try another code or create a new room.');
       return;
     }
     const requested = typeof msg.ink === 'string' && INK_IDS.has(msg.ink) ? msg.ink : null;
     let ink = requested && !inkTakenByOther(room, requested, conn.id) ? requested : firstFreeInk(room);
     if (!ink) {
-      sendError(conn, 'full', 'That desk is full (6 of 6 players). Try another code or create a new desk.');
+      sendError(conn, 'full', 'That room is full (6 of 6 players). Try another code or create a new room.');
       return;
     }
     const reassigned = !!requested && ink !== requested;
@@ -510,7 +633,7 @@ function createDeskServer(options = {}) {
   function handleSelectInk(conn, msg) {
     const room = conn.room;
     if (!room) {
-      sendError(conn, 'no_room', 'Join or create a desk first.');
+      sendError(conn, 'no_room', 'Join or create a room first.');
       return;
     }
     if (room.phase !== 'lobby') {
@@ -540,7 +663,7 @@ function createDeskServer(options = {}) {
   function handleStart(conn) {
     const room = conn.room;
     if (!room) {
-      sendError(conn, 'no_room', 'Join or create a desk first.');
+      sendError(conn, 'no_room', 'Join or create a room first.');
       return;
     }
     if (conn.id !== room.hostId) {
@@ -557,7 +680,7 @@ function createDeskServer(options = {}) {
   function handleRematch(conn) {
     const room = conn.room;
     if (!room) {
-      sendError(conn, 'no_room', 'Join or create a desk first.');
+      sendError(conn, 'no_room', 'Join or create a room first.');
       return;
     }
     if (conn.id !== room.hostId) {
@@ -574,15 +697,15 @@ function createDeskServer(options = {}) {
   function handleToLobby(conn) {
     const room = conn.room;
     if (!room) {
-      sendError(conn, 'no_room', 'Join or create a desk first.');
+      sendError(conn, 'no_room', 'Join or create a room first.');
       return;
     }
     if (conn.id !== room.hostId) {
-      sendError(conn, 'not_host', 'Only the host can return everyone to the desk lobby.');
+      sendError(conn, 'not_host', 'Only the host can return everyone to the room lobby.');
       return;
     }
     if (room.phase !== 'match' || !room.sim || room.sim.state !== 'roundEnd') {
-      sendError(conn, 'bad_state', 'Back to Desk Lobby is available after the round ends.');
+      sendError(conn, 'bad_state', 'Back to Room Lobby is available after the round ends.');
       return;
     }
     room.phase = 'lobby';
@@ -620,7 +743,7 @@ function createDeskServer(options = {}) {
     }
     const room = conn.room;
     if (!room) {
-      sendError(conn, 'no_room', 'Join or create a desk first.');
+      sendError(conn, 'no_room', 'Join or create a room first.');
       return;
     }
     if (msg.action === 'advance') {
@@ -631,6 +754,7 @@ function createDeskServer(options = {}) {
       const seconds = Math.max(0, Math.min(300, Number(msg.seconds) || 0));
       room.sim.debugAdvance(seconds, { throughFinishing: true, dropEvents: true });
       room.sim.drainEvents();
+      countRoomMatch(room);
       broadcastState(room);
       return;
     }
@@ -720,6 +844,7 @@ function createDeskServer(options = {}) {
     for (const room of rooms.values()) {
       if (room.phase !== 'match' || !room.sim) continue;
       stepRoom(room, dt);
+      countRoomMatch(room);
       if (now - (room.lastBroadcast || 0) >= snapshotInterval || dtOverride != null) {
         broadcastState(room, { dropEvents: room.sim.state === 'roundEnd' });
         room.lastBroadcast = now;
@@ -739,6 +864,7 @@ function createDeskServer(options = {}) {
       for (const room of rooms.values()) {
         if (room.phase !== 'match' || !room.sim) continue;
         room.sim.tick(dt);
+        countRoomMatch(room);
       }
     }
     for (const room of rooms.values()) {
@@ -844,7 +970,9 @@ function createDeskServer(options = {}) {
     heartbeat,
     broadcastState,
     roomView,
-    startMatchInRoom
+    startMatchInRoom,
+    stats: statsView,
+    recordMatch
   };
 }
 

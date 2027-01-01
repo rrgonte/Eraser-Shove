@@ -4,6 +4,7 @@ npm start
 REM open http://127.0.0.1:8000/
 REM Online desks share this Node service (static + WebSocket /ws on the same origin).
 REM Health check: http://127.0.0.1:8000/health
+REM Match counters: http://127.0.0.1:8000/api/stats  (stored in data\stats.json; override with ERASER_STATS_FILE)
 REM Set PORT for another port:  $env:PORT=8080; npm start
 REM Tests:  npm test
 REM Browser tests (start server with ERASER_TEST=1 first):

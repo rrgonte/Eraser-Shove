@@ -1,0 +1,18 @@
+# Render.com Blueprint — deploy Eraser Shove as ONE long-running Node web service.
+# The server hosts the static game, WebSocket /ws, /health and /api/stats on the same origin.
+# Rooms live in memory, so run exactly one instance (no autoscaling/replicas).
+# Match counters persist to data/stats.json; on the free plan that file resets on restart/sleep.
+# For durable counters, attach a Render Disk and set ERASER_STATS_FILE (e.g. /var/data/stats.json).
+services:
+  - type: web
+    name: eraser-shove
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+# If this project lives in a subfolder of your repository, add:
+#   rootDir: eraser-shove

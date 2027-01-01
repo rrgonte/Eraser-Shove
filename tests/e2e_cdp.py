@@ -174,6 +174,14 @@ class Suite:
             require(not winner.get("isHuman"), "expected a bot winner, but the human survived")
         return winner
 
+    def wheel(self, delta_y, x=720, y=480):
+        self.tab.send("Input.dispatchMouseEvent", {
+            "type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": delta_y,
+        })
+
+    def menu_scroll_top(self):
+        return self.tab.eval("document.getElementById('menuScroll').scrollTop")
+
     def assert_no_overflow(self, msg=""):
         m = self.tab.eval(
             "({ sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, iw: innerWidth, ih: innerHeight })"
@@ -184,7 +192,56 @@ class Suite:
     # ------------------------------------------------------------------ LOBBY
     def test_lobby_loads_and_cards(self):
         self.fresh()
-        require("Eraser Shove" in self.tab.eval("document.title"), "title should contain Eraser Shove")
+        require(self.tab.eval("document.title") == "Eraser Shove", "tab title should be exactly 'Eraser Shove' (no Final Bell)")
+        menu = self.tab.eval("""(() => {
+          const t = (id) => (document.getElementById(id) || {}).textContent || '';
+          const r = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, bottom: b.bottom }; };
+          const lobbyText = document.getElementById('lobby').innerText;
+          return {
+            brand: document.querySelector('.brand-title').textContent.trim(),
+            hasKicker: !!document.querySelector('#lobby .kicker'),
+            coachCard: !!document.querySelector('.coach-card'),
+            video: !!document.querySelector('#lobby video'),
+            lobbyText: lobbyText,
+            siteText: (document.querySelector('.site-url') || {}).textContent || '',
+            siteHref: (document.querySelector('.site-url') || {}).getAttribute ? document.querySelector('.site-url').getAttribute('href') : '',
+            site: r('.site-url'), title: r('#lobby .hero-title'), stats: r('#matchStats'),
+            picker: r('.hero-actions .picker'), start: r('#playBtn'), friends: r('#deskSection'),
+            statsLabel: (document.querySelector('.stats-label') || {}).textContent || '',
+            total: t('statTotal'), solo: t('statSolo'), friendsCount: t('statFriends'),
+            sectionTitle: t('deskSectionTitle'), badge: (document.querySelector('.friends-badge') || {}).textContent || '',
+            createText: t('createDeskBtn'), joinText: t('joinDeskBtn'),
+            codeHint: (document.querySelector('.code-hint') || {}).textContent || '',
+            hint: t('creditsJumpBtn'),
+            lobbyVisible: !document.getElementById('lobby').classList.contains('hidden'),
+            menuVisible: !document.getElementById('menuScroll').classList.contains('hidden'),
+            creditsVisible: !!document.getElementById('creditsPage') && document.getElementById('creditsPage').getBoundingClientRect().height > 100
+          };
+        })()""")
+        require(menu["brand"] == "Eraser Shove", "header brand should be just 'Eraser Shove': %r" % menu["brand"])
+        require(not menu["hasKicker"], "Final Bell / Stage 1 kicker must be removed from the lobby")
+        require(not menu["coachCard"] and not menu["video"], "Meet Coach Ink section/video must be removed from the lobby")
+        for banned in ("Final Bell", "Meet Coach Ink", "Coach Ink", "Join Desk or Create Desk", "Create Desk", "Join Desk", "Stage 1"):
+            require(banned not in menu["lobbyText"], "old copy still present in the lobby: %r" % banned)
+        require("eraser-shove.onrender.com" in menu["siteText"], "site URL pill missing: %r" % menu["siteText"])
+        require(menu["siteHref"].startswith("https://eraser-shove.onrender.com"), "site URL should link to the live site: %r" % menu["siteHref"])
+        require(menu["site"] and menu["title"] and menu["site"]["bottom"] <= menu["title"]["y"] + 1, "site URL should sit above the big Eraser Shove title")
+        require(menu["site"]["h"] < menu["title"]["h"], "site URL should stay smaller than the main logo")
+        require(menu["stats"] is not None, "Total matches played card missing")
+        require("total matches played" in menu["statsLabel"].lower(), "stats label mismatch: %r" % menu["statsLabel"])
+        for key in ("total", "solo", "friendsCount"):
+            require(menu[key].strip().isdigit(), "stat %s should be a number, got %r" % (key, menu[key]))
+        require(menu["sectionTitle"].strip() == "Play with Friends", "friends section title mismatch: %r" % menu["sectionTitle"])
+        require("up to 6" in menu["badge"].lower(), "friends badge should mention up to 6 players: %r" % menu["badge"])
+        require(menu["createText"].strip().startswith("Create Room"), "create button should read Create Room: %r" % menu["createText"])
+        require(menu["joinText"].strip() == "Join Room", "join button should read Join Room: %r" % menu["joinText"])
+        require("4 characters" in menu["codeHint"] and "0, O, 1 or I" in menu["codeHint"], "room-code hint missing: %r" % menu["codeHint"])
+        require(menu["picker"] and menu["start"] and menu["friends"], "right-column blocks missing")
+        require(menu["picker"]["bottom"] <= menu["start"]["y"] + 1, "Pick your Ink must sit above Start match")
+        require(menu["start"]["bottom"] <= menu["friends"]["y"] + 1, "Start match must sit above Play with Friends")
+        require(menu["site"]["x"] < menu["picker"]["x"], "info column should be on the left, actions on the right (desktop)")
+        require("scroll down" in menu["hint"].lower() and "feedback" in menu["hint"].lower(), "scroll-down hint missing: %r" % menu["hint"])
+        require(menu["lobbyVisible"] and menu["menuVisible"] and menu["creditsVisible"], "main menu / credits page should both be in the menu scroller")
         cards = self.tab.eval("document.querySelectorAll('.char-card').length")
         require(cards == 6, "expected 6 character cards, got %d" % cards)
         selected = self.tab.eval(
@@ -273,17 +330,17 @@ class Suite:
         require(not bad, "bad resource responses: %r" % bad[:3])
         required = [
             "styles.css", "game.js", "assets/fonts/bowlby-one-latin.woff2", "assets/fonts/dm-sans-latin.woff2",
-            "assets/video/ink-turnaround-poster.jpg",
         ] + ["assets/characters/%s.png" % cid for cid in CHARS]
         missing = [p for p in required if not any(p in u for u in reqs)]
         require(not missing, "resources never requested: %r" % missing)
-        video_used = any("ink-turnaround.mp4" in u for u in reqs) or self.tab.eval("document.querySelector('video').readyState >= 1")
-        require(video_used, "turnaround video was neither requested nor loaded")
+        # The Coach Ink turnaround video was removed with the old lobby card.
+        require(not any("ink-turnaround" in u for u in reqs), "Coach Ink video assets must no longer be requested")
+        require(self.tab.eval("!document.querySelector('video')"), "no <video> should remain in the page")
         self.tab.eval("document.fonts.ready")
         require(self.tab.eval("document.fonts.check('16px \"Bowlby One\"')"), "Bowlby One should be loaded")
         require(self.tab.eval("document.fonts.check('16px \"DM Sans\"')"), "DM Sans should be loaded")
         self.assert_no_errors()
-        print("  requests: %d, all local; fonts + video OK" % len(reqs))
+        print("  requests: %d, all local; fonts OK; no Coach Ink video" % len(reqs))
 
     def test_lobby_a11y_basics(self):
         self.fresh()
@@ -323,11 +380,26 @@ class Suite:
         for w, h in ((1440, 900), (1366, 768), (1280, 720)):
             self.fresh(viewport=(w, h))
             m = self.assert_no_overflow(" at %dx%d" % (w, h))
-            require(m["sh"] <= h + 1, "lobby should fit %dx%d without vertical scroll (scrollHeight=%s)" % (w, h, m["sh"]))
+            require(m["sh"] <= h + 1, "lobby should fit %dx%d without page scroll (scrollHeight=%s)" % (w, h, m["sh"]))
             out = self.tab.eval(
                 "Array.from(document.querySelectorAll('.char-card')).filter(function (c) { const r = c.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight + 1 || r.left < -1 || r.right > innerWidth + 1; }).length"
             )
             require(out == 0, "%d character cards fall outside the %dx%d viewport" % (out, w, h))
+            # Everything on page 1 must fit inside the snap viewport, and the
+            # scroller must be snappable so one wheel/swipe moves a whole page.
+            fit = self.tab.eval("""(() => {
+              const ms = document.getElementById('menuScroll');
+              const bad = [];
+              for (const sel of ['.site-url', '#lobby .hero-title', '#matchStats', '#playBtn', '#deskSection', '#creditsJumpBtn']) {
+                const e = document.querySelector(sel); if (!e) { bad.push(sel + ':missing'); continue; }
+                const r = e.getBoundingClientRect();
+                if (r.top < 0 || r.bottom > innerHeight + 1 || r.left < -1 || r.right > innerWidth + 1) bad.push(sel + ':' + Math.round(r.top) + '-' + Math.round(r.bottom));
+              }
+              return { bad: bad, cls: ms.className, sh: ms.scrollHeight, ch: ms.clientHeight, lobbySh: document.getElementById('lobby').scrollHeight };
+            })()""")
+            require(not fit["bad"], "menu items outside %dx%d viewport: %r" % (w, h, fit["bad"]))
+            require("is-snappable" in fit["cls"], "menu should be scroll-snappable at %dx%d: %r" % (w, h, fit["cls"]))
+            require(fit["lobbySh"] <= fit["ch"] + 2, "page 1 content should fit its page at %dx%d: %r" % (w, h, fit))
         # Game screen fit at 1366x768.
         self.fresh(viewport=(1366, 768))
         self.start_playing()
@@ -337,6 +409,138 @@ class Suite:
         require(stage["w"] >= 700 and stage["h"] >= 430, "arena too small at 1366x768: %r" % stage)
         require(stage["x"] >= -1 and stage["right"] <= 1367 and stage["y"] >= 0 and stage["bottom"] <= 769, "arena leaves viewport: %r" % stage)
         print("  lobby fits 1440x900, 1366x768, 1280x720; arena %.0fx%.0f at 1366x768" % (stage["w"], stage["h"]))
+
+    def credits_info(self):
+        return self.tab.eval("""(() => {
+          const links = Array.from(document.querySelectorAll('#creditsPage a')).map(a => ({
+            text: a.textContent.replace(/\\s+/g, ' ').replace(/↗/g, '').trim(), href: a.getAttribute('href'),
+            target: a.getAttribute('target'), rel: a.getAttribute('rel') || ''
+          }));
+          const cs = (sel) => getComputedStyle(document.querySelector(sel));
+          const r = (sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, right: b.right, bottom: b.bottom }; };
+          return {
+            links: links,
+            leftBg: cs('.credits-left').backgroundColor,
+            rightBg: cs('.credits-right').backgroundColor,
+            nameFont: cs('.credit-name').fontFamily,
+            names: Array.from(document.querySelectorAll('.credit-name')).map(e => e.textContent.trim()),
+            nameSizes: Array.from(document.querySelectorAll('.credit-name')).map(e => parseFloat(getComputedStyle(e).fontSize)),
+            thanks: (document.querySelector('.thanks-label') || {}).textContent.trim(),
+            page: r('#creditsPage'), left: r('.credits-left'), right: r('.credits-right'),
+            btns: Array.from(document.querySelectorAll('.fb-btn')).map(e => { const b = e.getBoundingClientRect(); return { y: b.top, bottom: b.bottom, left: b.left, right: b.right }; }),
+            creditBlocks: Array.from(document.querySelectorAll('.credit-block, .thanks-label')).map(e => { const b = e.getBoundingClientRect(); return { y: b.top, bottom: b.bottom, left: b.left, right: b.right }; }),
+            splitDir: cs('.credits-page').gridTemplateColumns.split(' ').length,
+            overflowX: document.documentElement.scrollWidth > innerWidth + 1
+          };
+        })()""")
+
+    def test_lobby_credits_page_and_single_scroll(self):
+        self.fresh(viewport=(1440, 900))
+        info = self.credits_info()
+        expected = {
+            "Add your ideas in game": "https://www.rrr.com",
+            "Report Bug": "https://www.sss.com",
+            "Review / Feedback": "https://www.ggg.com",
+            "@rrgzo": "https://www.instagram.com/rrgzo",
+            "anuragr3k.vercel.app": "https://anuragr3k.vercel.app",
+        }
+        by_text = {}
+        for link in info["links"]:
+            by_text[link["text"]] = link
+            require(link["target"] == "_blank", "credit/feedback links should open in a new tab: %r" % link)
+            require("noopener" in link["rel"], "external links need rel=noopener: %r" % link)
+        for text, href in expected.items():
+            require(text in by_text, "missing credits/feedback link %r in %r" % (text, list(by_text)))
+            require(by_text[text]["href"] == href, "link %r should point to %s, got %r" % (text, href, by_text[text]["href"]))
+        require(info["leftBg"] == "rgb(204, 255, 0)", "feedback half should be game lime: %r" % info["leftBg"])
+        require(info["rightBg"] == "rgb(15, 33, 29)", "credits half should be the dark board color: %r" % info["rightBg"])
+        require("Bowlby One" in info["nameFont"], "credit names should use the game display font: %r" % info["nameFont"])
+        require(info["names"] == ["RRGZO", "Anurag"], "credit names mismatch: %r" % info["names"])
+        require(abs(info["nameSizes"][0] - info["nameSizes"][1]) < 0.5, "RRGZO and Anurag should share the same display size: %r" % info["nameSizes"])
+        require("special thanks to" in info["thanks"].lower(), "Special thanks label missing: %r" % info["thanks"])
+        require(info["splitDir"] == 2, "credits page should be split into two halves on desktop")
+        require(info["left"]["w"] > 0 and abs(info["left"]["w"] - info["right"]["w"]) <= 2, "credits halves should be equal width: %r / %r" % (info["left"], info["right"]))
+        for i in range(len(info["btns"]) - 1):
+            require(info["btns"][i]["bottom"] <= info["btns"][i + 1]["y"] + 1, "feedback buttons should be stacked: %r" % info["btns"])
+
+        # Page 2 sits below page 1 inside the snap scroller.
+        require(info["page"]["y"] >= 900 - 2, "credits page should start below the first viewport: %r" % info["page"])
+        ch = self.tab.eval("document.getElementById('menuScroll').clientHeight")
+        require(ch == 834, "menu scroller height should be viewport minus topbar, got %r" % ch)
+
+        # One wheel-down scrolls the whole page at once; one wheel-up comes back.
+        self.wheel(120)
+        self.wait("wheel down reaches credits page", lambda: self.menu_scroll_top() >= ch - 2, 2.5)
+        pos = self.tab.eval("(() => { const r = document.getElementById('creditsPage').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()")
+        require(abs(pos["top"] - 66) <= 2 and abs(pos["bottom"] - 900) <= 2, "credits page should fill the viewport under the topbar after one scroll: %r" % pos)
+        self.wheel(120)
+        time.sleep(0.5)
+        require(self.menu_scroll_top() <= ch + 1, "extra wheel down must not scroll past the credits page")
+        self.wheel(-120)
+        self.wait("wheel up returns to menu", lambda: self.menu_scroll_top() <= 1, 2.5)
+
+        # The scroll-down hint button is keyboard/click accessible and does the same jump.
+        self.click_sel("#creditsJumpBtn")
+        self.wait("hint click reaches credits page", lambda: self.menu_scroll_top() >= ch - 2, 2.5)
+
+        # Phones: credits stack as two halves and still fit the screen.
+        self.fresh(viewport=(390, 844), mobile=True, touch=True, add_touch_class=True)
+        mob = self.tab.eval("document.getElementById('menuScroll').clientHeight")
+        require(mob == 786, "mobile menu scroller height should be viewport minus topbar, got %r" % mob)
+        self.tab.eval("document.getElementById('menuScroll').scrollTop = %d" % mob)
+        time.sleep(0.5)
+        minfo = self.credits_info()
+        require(minfo["leftBg"] == "rgb(204, 255, 0)" and minfo["rightBg"] == "rgb(15, 33, 29)", "mobile credits colors changed: %r / %r" % (minfo["leftBg"], minfo["rightBg"]))
+        require(minfo["left"]["y"] >= 56 and minfo["left"]["bottom"] <= 453, "mobile feedback half should fill the top half: %r" % minfo["left"])
+        require(minfo["right"]["y"] >= 449 and minfo["right"]["bottom"] <= 846, "mobile credits half should fill the bottom half: %r" % minfo["right"])
+        require(abs(minfo["left"]["h"] - minfo["right"]["h"]) <= 2, "mobile halves should be equal height: %r / %r" % (minfo["left"], minfo["right"]))
+        for b in minfo["btns"]:
+            require(b["y"] >= minfo["left"]["y"] and b["bottom"] <= minfo["left"]["bottom"] and b["left"] >= -1 and b["right"] <= 391, "mobile feedback button outside the lime half: %r" % b)
+        for b in minfo["creditBlocks"]:
+            require(b["y"] >= minfo["right"]["y"] and b["bottom"] <= minfo["right"]["bottom"], "mobile credit block outside the dark half: %r" % b)
+        require(not minfo["overflowX"], "credits page should not overflow horizontally on mobile")
+        self.assert_no_errors()
+        print("  credits: 5 links verified, split colors, Bowlby names; 1 wheel down/up flips pages; mobile stacks and fits")
+
+    def test_menu_stats_counter_updates_after_solo_match(self):
+        self.fresh(viewport=(1440, 900))
+        base = self.tab.eval("fetch('/api/stats', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)")
+        if not base or not base.get("ok"):
+            print("  skipped: /api/stats unavailable (static-only server)")
+            return
+        # The menu shows the server numbers.
+        self.wait("menu shows server stats", lambda: self.tab.eval("document.getElementById('statTotal').textContent") == "{:,}".format(base["total"]), 3)
+        require(self.tab.eval("document.getElementById('statSolo').textContent") == "{:,}".format(base["solo"]), "solo stat mismatch before match")
+        require(self.tab.eval("document.getElementById('statFriends').textContent") == "{:,}".format(base["friends"]), "friends stat mismatch before match")
+
+        # Fast-forward a complete solo round (advance stops at 'finishing'; the
+        # real-time finishing beat then reaches roundEnd and shows the result).
+        self.tab.eval("window.__eraserDebug.start('lime')")
+        self.wait_state("countdown", 3)
+        self.tab.eval("window.__eraserDebug.autoHuman(true)")
+        self.tab.eval("window.__eraserDebug.skipCountdown()")
+        self.wait_state("playing", 4)
+        self.tab.eval("window.__eraserDebug.advance(140)")
+        self.wait_state("roundEnd", 10)
+        self.wait("result overlay visible", lambda: not self.tab.eval("document.getElementById('resultOverlay').classList.contains('hidden')"), 3)
+        self.wait("solo counter incremented", lambda: self.tab.eval("window.__eraserDebug.stats().solo") == base["solo"] + 1, 4)
+        time.sleep(0.4)
+        stats = self.tab.eval("window.__eraserDebug.stats()")
+        require(stats["solo"] == base["solo"] + 1 and stats["friends"] == base["friends"] and stats["total"] == base["total"] + 1,
+                "solo round should increment solo+total exactly once: before=%r after=%r" % (base, stats))
+        require(self.tab.eval("document.getElementById('statSolo').textContent") == "{:,}".format(base["solo"] + 1), "solo stat label should update after the round")
+        server = self.tab.eval("fetch('/api/stats', { cache: 'no-store' }).then(r => r.json())")
+        require(server["solo"] == base["solo"] + 1 and server["friends"] == base["friends"] and server["total"] == base["total"] + 1,
+                "server counters mismatch after solo round: %r" % server)
+
+        # Back to the lobby: the total on the menu reflects the new count.
+        self.click_sel("#changeBtn")
+        self.wait_state("lobby", 4)
+        self.wait("lobby total updated", lambda: self.tab.eval("document.getElementById('statTotal').textContent") == "{:,}".format(base["total"] + 1), 4)
+        require("is-snappable" in self.tab.eval("document.getElementById('menuScroll').className"), "menu should be snappable again after returning to the lobby")
+        require(self.menu_scroll_top() <= 1, "returning to the lobby should reset to page 1")
+        self.assert_no_errors()
+        print("  solo round counted once: total %d -> %d, solo %d -> %d, friends unchanged" % (base["total"], stats["total"], base["solo"], stats["solo"]))
 
     # ------------------------------------------------------------------ MATCH FLOW
     def test_match_countdown_flow(self):
@@ -560,7 +764,22 @@ class Suite:
     def test_mobile_portrait_and_touch_controls(self):
         self.fresh(viewport=(390, 844), mobile=True, touch=True, add_touch_class=True)
         m = self.assert_no_overflow(" on mobile lobby")
-        require(m["sh"] <= 844 + 2, "mobile lobby should fit without vertical scroll (scrollHeight=%s)" % m["sh"])
+        require(m["sh"] <= 844 + 2, "mobile lobby should fit without page scroll (scrollHeight=%s)" % m["sh"])
+        mob = self.tab.eval("""(() => {
+          const ms = document.getElementById('menuScroll');
+          const bad = [];
+          for (const sel of ['.site-url', '#lobby .hero-title', '#matchStats', '#playBtn', '#deskSection', '#creditsJumpBtn']) {
+            const e = document.querySelector(sel); if (!e) { bad.push(sel + ':missing'); continue; }
+            const r = e.getBoundingClientRect();
+            if (r.top < 0 || r.bottom > innerHeight + 1 || r.left < -1 || r.right > innerWidth + 1) bad.push(sel + ':' + Math.round(r.top) + '-' + Math.round(r.bottom));
+          }
+          const cards = Array.from(document.querySelectorAll('.char-card')).map(c => c.getBoundingClientRect());
+          const cols = new Set(cards.map(r => Math.round(r.left))).size;
+          return { bad: bad, cls: ms.className, cols: cols, cardsIn: cards.every(r => r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1) };
+        })()""")
+        require(not mob["bad"], "mobile menu items outside viewport: %r" % mob["bad"])
+        require("is-snappable" in mob["cls"], "mobile menu should be scroll-snappable: %r" % mob["cls"])
+        require(mob["cols"] == 6 and mob["cardsIn"], "mobile Pick your Ink should show 6 cards in a row inside the viewport: %r" % mob)
         self.click_sel("#playBtn")
         self.wait_state("countdown", 2)
         self.tab.eval("window.__eraserDebug.skipCountdown()")
@@ -617,6 +836,8 @@ TESTS = [
     ("lobby_a11y_basics", "test_lobby_a11y_basics"),
     ("lobby_no_debug_normal_flow", "test_lobby_no_debug_normal_flow"),
     ("layout_desktop_fit_and_arena", "test_layout_desktop_fit_and_arena"),
+    ("lobby_credits_page_and_single_scroll", "test_lobby_credits_page_and_single_scroll"),
+    ("menu_stats_counter_updates_after_solo_match", "test_menu_stats_counter_updates_after_solo_match"),
     # Match flow
     ("match_countdown_flow", "test_match_countdown_flow"),
     ("match_keyboard_movement", "test_match_keyboard_movement"),

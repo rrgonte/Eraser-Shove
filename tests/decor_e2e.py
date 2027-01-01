@@ -89,7 +89,7 @@ class DecorSuite:
               tabIndex: w.tabIndex,
               rect: { x: rect.left, y: rect.top, w: rect.width, h: rect.height, right: rect.right, bottom: rect.bottom },
               centerTag: centerEl ? centerEl.tagName : null,
-              centerClosestInteractive: !!(centerEl && centerEl.closest && centerEl.closest('button, a, input, .char-card, .coach-card, .desk-section, .picker, .seat-card, .how-tip')),
+              centerClosestInteractive: !!(centerEl && centerEl.closest && centerEl.closest('button, a, input, .char-card, .friends-card, .match-stats, .site-url, .picker, .seat-card, .how-tip, .credits-page')),
               insideGameScreen: !!w.closest('#gameScreen'),
               insideLobby: !!w.closest('#lobby')
             };
@@ -140,8 +140,9 @@ class DecorSuite:
         # The words are not on top of any interactive UI.
         for w in info["words"]:
             require(not w["centerClosestInteractive"], "word sits over interactive UI: %r" % w["centerClosestInteractive"])
-        # Exactly one occurrence of each word in visible lobby text (no extra copies).
-        counts = self.eval("""(() => { const t = document.body.innerText; return { a: (t.match(/AnuragR3k/g) || []).length, b: (t.match(/RRGZO/g) || []).length }; })()""")
+        # Exactly one occurrence of each word in the page-1 menu text. (The credits
+        # page is a separate section and intentionally credits RRGZO / Anurag.)
+        counts = self.eval("""(() => { const t = document.getElementById('lobby').innerText; return { a: (t.match(/AnuragR3k/g) || []).length, b: (t.match(/RRGZO/g) || []).length }; })()""")
         require(counts["a"] == 1 and counts["b"] == 1, "each word must appear exactly once in the lobby text: %r" % (counts,))
         print("  2 words in one aria-hidden layer; #fff at opacity %.2f/%.2f, non-interactive, no animation" % (
             info["words"][0]["opacity"], info["words"][1]["opacity"]))
@@ -161,7 +162,8 @@ class DecorSuite:
             # Mostly inside the lobby's horizontal bounds and viewport.
             m = self.eval("({ sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, iw: innerWidth, ih: innerHeight, lobby: (() => { const r = document.getElementById('lobby').getBoundingClientRect(); return { x: r.left, right: r.right, y: r.top, bottom: r.bottom }; })() })")
             require(m["sw"] <= m["iw"] + 1, "%s: no horizontal overflow (scrollWidth=%s, innerWidth=%s)" % (label, m["sw"], m["iw"]))
-            require(m["sh"] <= m["ih"] + 2, "%s: lobby/word layer must not create vertical scrolling (scrollHeight=%s)" % (label, m["sh"]))
+            # The document itself never scrolls; page 1 -> page 2 scrolling happens inside #menuScroll.
+            require(m["sh"] <= m["ih"] + 2, "%s: lobby/word layer must not create page scrolling (scrollHeight=%s)" % (label, m["sh"]))
             for w in (a, b):
                 require(w["rect"]["x"] >= m["lobby"]["x"] - 2 and w["rect"]["right"] <= m["lobby"]["right"] + 2, "%s: word clipped outside lobby: %r" % (label, w["rect"]))
                 require(w["rect"]["x"] >= -1 and w["rect"]["right"] <= m["iw"] + 1, "%s: word outside viewport horizontally: %r" % (label, w["rect"]))

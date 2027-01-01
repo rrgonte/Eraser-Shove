@@ -2,11 +2,11 @@
   "name": "eraser-shove",
   "version": "1.1.0",
   "private": true,
-  "description": "Eraser Shove — Final Bell: solo vs bots plus server-authoritative online desks.",
+  "description": "Eraser Shove: solo vs bots, Play with Friends rooms, and persisted match counters.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/node/sim.test.js tests/node/room.test.js"
+    "test": "node --test tests/node/sim.test.js tests/node/room.test.js tests/node/stats.test.js"
   },
   "engines": {
     "node": ">=18"
